@@ -18,7 +18,14 @@ final class FeedReader {
     private static final String PLATFORM = COMMON + "source_version,status,gross_minor,currency,business_at,available_at";
     private static final String BANK = COMMON + "settlement_ref,status,net_minor,fee_minor,currency,settled_at,available_at";
 
+    record Input(List<Matching.Platform> platform, List<Matching.Bank> bank) {}
+
     static List<Matching.Item> read(Manifest m, byte[] platform, byte[] bank) throws IOException {
+        var input = parse(m, platform, bank);
+        return Matching.reconcile(input.platform(), input.bank(), m.asOf());
+    }
+
+    static Input parse(Manifest m, byte[] platform, byte[] bank) throws IOException {
         var platforms = rows(m, "platform", platform, PLATFORM, r -> {
             String status = r.get("status");
             require(Set.of("CAPTURED","CANCELLED","DECLINED").contains(status), "Invalid platform status");
@@ -39,7 +46,7 @@ final class FeedReader {
                     status, settled ? amount(r, "net_minor") : null, settled ? amount(r, "fee_minor") : null,
                     r.get("currency"), when);
         });
-        return Matching.reconcile(platforms, banks, m.asOf());
+        return new Input(platforms, banks);
     }
 
     private static <T> List<T> rows(Manifest m, String side, byte[] bytes, String headers, Function<CSVRecord,T> mapper) throws IOException {

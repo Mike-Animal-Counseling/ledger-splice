@@ -22,12 +22,18 @@ class RunStore {
 
     @Transactional
     public void publish(Manifest m, String hash, byte[] manifest, byte[] platform, byte[] bank, List<Matching.Item> items) {
+        publish(m, hash, manifest, platform, bank, items, "SEQUENTIAL", "FILE");
+    }
+
+    @Transactional
+    public void publish(Manifest m, String hash, byte[] manifest, byte[] platform, byte[] bank,
+                        List<Matching.Item> items, String strategy, String source) {
         UUID runId = UUID.randomUUID();
         int inserted = db.update("""
-                INSERT INTO reconciliation_run(id,dataset_id,manifest_hash,merchant_id,business_date,as_of,manifest,platform_csv,bank_csv,item_count)
-                VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(dataset_id) DO NOTHING
+                INSERT INTO reconciliation_run(id,dataset_id,manifest_hash,merchant_id,business_date,as_of,manifest,platform_csv,bank_csv,item_count,strategy,bank_source)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(dataset_id) DO NOTHING
                 """, runId, m.datasetId(), hash, m.scope().merchantId(), m.scope().businessDate(), Timestamp.from(m.asOf()),
-                manifest, platform, bank, items.size());
+                manifest, platform, bank, items.size(), strategy, source);
         if (inserted == 0) {
             alreadyCommitted(m.datasetId(), hash);
         } else {

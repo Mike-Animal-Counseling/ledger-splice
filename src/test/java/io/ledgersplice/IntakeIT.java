@@ -117,6 +117,23 @@ class IntakeIT {
         assertEquals(oldItems + 12,count("reconciliation_item"));
     }
 
+    @Test @org.springframework.transaction.annotation.Transactional
+    void sqlJoinAndJavaAgreeOnEveryBusinessKey() throws Exception {
+        var manifest = new JsonMapper().readValue(fixture("demo-v1/manifest.json"),Manifest.class);
+        var input = FeedReader.parse(manifest,fixture("demo-v1/platform.csv"),fixture("demo-v1/bank.csv"));
+        var expected = Matching.reconcile(input.platform(),input.bank(),manifest.asOf());
+        var actual = SqlComparison.run(db,manifest,input);
+        assertEquals(expected.size(),actual.size());
+        for (int index=0; index<expected.size(); index++) {
+            var e = expected.get(index);
+            var a = actual.get(index);
+            assertEquals(e.key(),a.get("key"));
+            assertEquals(e.category().name(),a.get("classification"));
+            assertEquals(String.valueOf(e.difference()),String.valueOf(a.get("difference_minor")));
+            assertEquals(e.late(),a.get("late"));
+        }
+    }
+
     @Test void databaseFailureRollsBackRunAndAllItems() throws Exception {
         byte[] manifest = fixture("demo-v1/manifest.json");
         var parsed = new JsonMapper().readValue(manifest, Manifest.class);
@@ -139,6 +156,11 @@ class IntakeIT {
         assertEquals(200,page.statusCode());
         assertTrue(page.body().contains("T04"));
         assertFalse(page.body().contains("T01"));
+        var csv = get("/api/v1/runs/" + id + "/report.csv?category=AMOUNT_MISMATCH",true);
+        assertEquals(200,csv.statusCode());
+        assertTrue(csv.body().contains("T04,AMOUNT_MISMATCH,100"));
+        assertFalse(csv.body().contains("T01"));
+        assertEquals("'  =sensitive",Report.cell("  =sensitive"));
         var json = get("/api/v1/runs/" + id + "/items?category=AMOUNT_MISMATCH",true);
         var rows = new JsonMapper().readTree(json.body());
         assertEquals(1,rows.size());

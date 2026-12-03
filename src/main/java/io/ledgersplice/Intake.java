@@ -21,8 +21,15 @@ class Intake {
     private final JsonMapper json;
     private final Path inbox;
     private final boolean demo;
+    private final BankClient bankClient;
+    private final BankJobs jobs;
+    private final DeliveryExecutor executor;
 
-    Intake(RunStore store, JsonMapper json, Environment env, @Value("${ledger.inbox}") Path inbox) {
+    Intake(RunStore store, JsonMapper json, Environment env, @Value("${ledger.inbox}") Path inbox,
+           BankClient bankClient, BankJobs jobs, DeliveryExecutor executor) {
+        this.bankClient = bankClient;
+        this.jobs = jobs;
+        this.executor = executor;
         this.store = store;
         this.json = json;
         this.inbox = inbox;
@@ -30,7 +37,7 @@ class Intake {
     }
 
     @Scheduled(initialDelayString="${ledger.initial-delay-ms:0}", fixedDelayString="${ledger.poll-ms}")
-    public void scan() throws IOException {
+    public void scan() throws IOException, InterruptedException {
         if (demo) {
             process("demo-v1", (name, limit) -> {
                 try (var stream = new ClassPathResource("demo-v1/" + name).getInputStream()) {
@@ -40,7 +47,7 @@ class Intake {
             return;
         }
         try (var deliveries = Files.newDirectoryStream(inbox)) {
-            for (Path dir : deliveries) {
+            executor.run(deliveries.iterator(), dir -> {
                 String id = dir.getFileName().toString();
                 if (Manifest.IDENTIFIER.matcher(id).matches() && Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
                     process(id, (name, limit) -> {
@@ -52,13 +59,14 @@ class Intake {
                         }
                     });
                 }
-            }
+            });
         }
     }
 
     interface Delivery { byte[] read(String name, int limit) throws IOException; }
 
     void process(String id, Delivery source) {
+        BankJobs.Claim claim = null;
         try {
             byte[] manifest = source.read("manifest.json", 32 * 1024);
             String hash = FeedReader.digest(manifest);
@@ -70,17 +78,34 @@ class Intake {
             Manifest.require(m != null, "Empty manifest");
             m.validate(id);
             byte[] platform = source.read("platform.csv", MAX_CSV);
-            byte[] bank = source.read("bank.csv", MAX_CSV);
+            byte[] bank;
+            if (!demo && bankClient.enabled()) {
+                claim = jobs.claim(id, hash);
+                if (claim == null) return;
+                bank = bankClient.fetch(id, MAX_CSV);
+            } else {
+                bank = source.read("bank.csv", MAX_CSV);
+            }
             var items = FeedReader.read(m, platform, bank);
-            store.publish(m, hash, manifest, platform, bank, items);
+            if (claim == null) store.publish(m, hash, manifest, platform, bank, items, executor.strategy.name(), "FILE");
+            else if (!jobs.complete(claim, m, hash, manifest, platform, bank, items, executor.strategy.name())) return;
             log.info("Reconciled dataset={} items={}", id, items.size());
+        } catch (BankClient.Failure failure) {
+            jobs.fail(claim, failure.getMessage(), failure.retry, failure.retryAfter);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } catch (Manifest.Waiting wait) {
             store.intake(id, "WAITING", wait.getMessage());
         } catch (Manifest.InvalidDelivery invalid) {
-            store.intake(id, "REJECTED", invalid.getMessage());
+            reject(id, claim, invalid.getMessage());
         } catch (JacksonException | IllegalArgumentException | DateTimeException | IOException | UncheckedIOException invalid) {
-            store.intake(id, "REJECTED", "Unreadable input or invalid field format");
+            reject(id, claim, "Unreadable input or invalid field format");
         }
+    }
+
+    private void reject(String id, BankJobs.Claim claim, String detail) {
+        if (claim == null) store.intake(id, "REJECTED", detail);
+        else jobs.fail(claim, detail, false, java.time.Duration.ZERO);
     }
 
     private static byte[] bounded(InputStream stream, int max) throws IOException {

@@ -13,5 +13,10 @@
 <nav><a th:if="${page > 0}" th:href="@{/(page=${page - 1})}">上一页</a><a th:if="${runs.size() == 50}" th:href="@{/(page=${page + 1})}">下一页</a></nav></section>
 <section class="panel"><h2>最近接入</h2><p class="empty" th:if="${intakes.empty}">正在等待首份账单。</p>
 <article th:each="i : ${intakes}" class="feed"><strong th:text="${i.delivery}"></strong>
-<span class="badge" th:classappend="${i.state}" th:text="${i.state}"></span><small th:text="${i.detail}"></small></article>
+<span class="badge" th:classappend="${i.state}" th:text="${i.state}"></span><small th:text="${i.detail}"></small>
+<div th:if="${i.bank_state != null}">
+<small th:text="|银行任务 ${i.bank_state} · 已尝试 ${i.attempts} 次|"></small>
+<form method="post" th:if="${i.bank_state == 'FETCHING' or i.bank_state == 'RETRY'}" th:action="@{/operations/{id}/cancel(id=${i.delivery})}"><button>取消接入</button></form>
+<form method="post" th:if="${i.bank_state == 'FAILED' or i.bank_state == 'CANCELLED'}" th:action="@{/operations/{id}/retry(id=${i.delivery})}"><button>重新接入</button></form>
+</div></article>
 </section></div></main></body></html>

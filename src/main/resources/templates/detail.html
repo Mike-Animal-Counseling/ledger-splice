@@ -5,7 +5,7 @@
 <body><header><div class="bar"><a class="brand" href="/">LedgerSplice</a><a href="/">返回批次列表</a></div></header>
 <main><h1 th:text="${run.dataset_id}"></h1><p class="muted" th:text="|${run.merchant_id} · 账期 ${run.business_date} · 共 ${run.item_count} 笔|"></p>
 <div class="counts"><div th:each="c : ${counts}"><span th:text="${c.classification}"></span><strong th:text="${c.total}"></strong></div></div>
-<section class="panel"><div class="tools"><h2>逐笔对账结果</h2><form method="get"><label for="category">分类</label>
+<section class="panel"><div class="tools"><h2>逐笔对账结果</h2><a th:href="@{/api/v1/runs/{id}/report.csv(id=${run.id},category=${selected})}">导出 CSV</a><form method="get"><label for="category">分类</label>
 <select id="category" name="category"><option value="">全部</option><option th:each="c : ${categories}" th:value="${c}" th:text="${c}" th:selected="${c == selected}"></option></select>
 <button>筛选</button></form></div><p class="empty" th:if="${items.empty}">当前条件下没有结果。</p>
 <div class="scroll" th:unless="${items.empty}"><table><thead><tr><th>交易</th><th>分类</th><th>差额¹</th><th>判定依据</th></tr></thead>

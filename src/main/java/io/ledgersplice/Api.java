@@ -12,6 +12,8 @@ class Api {
     List<Map<String,Object>> runs(@RequestParam(defaultValue="0") int page) { return queries.runs(page); }
     @GetMapping("/ingestions")
     List<Map<String,Object>> ingestions(@RequestParam(defaultValue="0") int page) { return queries.intakes(page); }
+    @GetMapping("/ingestions/{id}/events")
+    List<Map<String,Object>> events(@PathVariable String id,@RequestParam(defaultValue="0") int page) { return queries.events(id,page); }
     @GetMapping("/runs/{id}")
     Map<String,Object> run(@PathVariable UUID id) {
         return Map.of("run", queries.run(id), "counts", queries.counts(id));

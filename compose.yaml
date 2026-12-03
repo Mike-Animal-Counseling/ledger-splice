@@ -33,6 +33,13 @@ services:
       BIND_ADDRESS: 0.0.0.0
       SPRING_PROFILES_ACTIVE: ${LEDGER_MODE:-daily}
       LEDGER_INBOX: /inbox
+      BANK_BASE_URL: ${BANK_BASE_URL:-}
+      BANK_TOKEN: ${BANK_TOKEN:-}
+      BANK_TIMEOUT_SECONDS: ${BANK_TIMEOUT_SECONDS:-10}
+      BANK_MAX_ATTEMPTS: ${BANK_MAX_ATTEMPTS:-5}
+      BANK_DEADLINE_SECONDS: ${BANK_DEADLINE_SECONDS:-900}
+      LEDGER_STRATEGY: ${LEDGER_STRATEGY:-SEQUENTIAL}
+      LEDGER_CONCURRENCY: ${LEDGER_CONCURRENCY:-2}
       POLL_MS: ${POLL_MS:-15000}
     healthcheck:
       test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/actuator/health/readiness"]
