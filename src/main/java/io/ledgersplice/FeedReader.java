@@ -22,6 +22,10 @@ final class FeedReader {
 
     static List<Matching.Item> read(Manifest m, byte[] platform, byte[] bank) throws IOException {
         var input = parse(m, platform, bank);
+        if (m.settlementCalendar() != null) {
+            var zone = java.time.ZoneId.of(m.scope().timezone());
+            return Matching.reconcile(input.platform(),input.bank(),m.asOf(),time -> m.settlementCalendar().due(time,zone));
+        }
         return Matching.reconcile(input.platform(), input.bank(), m.asOf());
     }
 

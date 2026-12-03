@@ -8,7 +8,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 record Manifest(String datasetId, int schemaVersion, String ruleVersion, boolean synthetic, Scope scope,
-                Instant asOf, String calendarVersion, Map<String, Integer> currencyMinorUnits, Map<String, Feed> sources) {
+                Instant asOf, String calendarVersion, Map<String, Integer> currencyMinorUnits, Map<String, Feed> sources,
+                SettlementCalendar settlementCalendar) {
     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
     static final int MAX_ROWS = 20_000;
 
@@ -18,11 +19,19 @@ record Manifest(String datasetId, int schemaVersion, String ruleVersion, boolean
 
     void validate(String delivery) {
         require(datasetId != null && IDENTIFIER.matcher(datasetId).matches() && datasetId.equals(delivery), "Invalid delivery ID");
-        require(schemaVersion == 1 && "v1".equals(ruleVersion), "Unsupported schema or rule version");
+        require((schemaVersion == 1 || schemaVersion == 2) && "v1".equals(ruleVersion), "Unsupported schema or rule version");
         require(scope != null && scope.merchantId() != null && IDENTIFIER.matcher(scope.merchantId()).matches()
-                && scope.businessDate() != null && "UTC".equals(scope.timezone()) && asOf != null, "Invalid scope or cutoff");
-        require(Set.of("demo-utc-24h-v1", "utc-24h-v1").contains(calendarVersion == null ? "" : calendarVersion),
+                && scope.businessDate() != null && scope.timezone() != null && asOf != null, "Invalid scope or cutoff");
+        if (schemaVersion == 2) {
+            require(settlementCalendar != null && calendarVersion != null && IDENTIFIER.matcher(calendarVersion).matches(),
+                    "Missing calendar definition or version");
+            java.time.ZoneId.of(scope.timezone());
+            settlementCalendar.validate();
+        } else {
+            require("UTC".equals(scope.timezone()) && settlementCalendar == null, "Invalid v1 calendar");
+            require(Set.of("demo-utc-24h-v1", "utc-24h-v1").contains(calendarVersion == null ? "" : calendarVersion),
                 "Unsupported settlement calendar");
+        }
         require(currencyMinorUnits != null && !currencyMinorUnits.isEmpty(), "Missing currency definitions");
         for (var entry : currencyMinorUnits.entrySet()) {
             Currency currency = Currency.getInstance(entry.getKey());

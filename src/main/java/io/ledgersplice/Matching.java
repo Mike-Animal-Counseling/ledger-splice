@@ -13,6 +13,11 @@ final class Matching {
     record Item(String key, Category category, BigInteger difference, boolean late, String evidence) {}
 
     static List<Item> reconcile(List<Platform> platform, List<Bank> bank, Instant asOf) {
+        return reconcile(platform,bank,asOf,time -> time.plus(Duration.ofDays(1)));
+    }
+
+    static List<Item> reconcile(List<Platform> platform, List<Bank> bank, Instant asOf,
+                                java.util.function.UnaryOperator<Instant> settlementDue) {
         var platforms = platform.stream().collect(java.util.stream.Collectors.groupingBy(Platform::key));
         var banks = bank.stream().collect(java.util.stream.Collectors.groupingBy(Bank::key));
         var keys = new TreeSet<>(platforms.keySet());
@@ -22,12 +27,13 @@ final class Matching {
             var candidates = platforms.getOrDefault(key, List.of());
             long newest = candidates.stream().mapToLong(Platform::version).max().orElse(0);
             var current = candidates.stream().filter(row -> row.version() == newest).toList();
-            items.add(match(key, current, banks.getOrDefault(key, List.of()), asOf));
+            items.add(match(key, current, banks.getOrDefault(key, List.of()), asOf, settlementDue));
         }
         return items;
     }
 
-    private static Item match(String key, List<Platform> platforms, List<Bank> banks, Instant asOf) {
+    private static Item match(String key, List<Platform> platforms, List<Bank> banks, Instant asOf,
+                              java.util.function.UnaryOperator<Instant> settlementDue) {
         if (platforms.size() > 1 || banks.size() > 1) {
             return new Item(key, Category.DUPLICATE, null, false, "Platform candidates: " + platforms.size() + "; bank candidates: " + banks.size());
         }
@@ -38,7 +44,7 @@ final class Matching {
             return new Item(key, b == null ? Category.MATCHED : Category.STATUS_MISMATCH, null, false,
                     "Platform " + p.status() + "; bank " + (b == null ? "absent" : b.status()));
         }
-        Instant due = p.businessAt().plus(Duration.ofDays(1));
+        Instant due = settlementDue.apply(p.businessAt());
         if (b != null && b.status().equals("REJECTED")) {
             return new Item(key, Category.STATUS_MISMATCH, null, false, "Bank rejected captured transaction");
         }

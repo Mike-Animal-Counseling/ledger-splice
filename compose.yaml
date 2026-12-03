@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     restart: unless-stopped
     environment:
       POSTGRES_DB: ledger
@@ -35,6 +35,7 @@ services:
       LEDGER_INBOX: /inbox
       BANK_BASE_URL: ${BANK_BASE_URL:-}
       BANK_TOKEN: ${BANK_TOKEN:-}
+      BANK_LEASE_SECONDS: ${BANK_LEASE_SECONDS:-0}
       BANK_TIMEOUT_SECONDS: ${BANK_TIMEOUT_SECONDS:-10}
       BANK_MAX_ATTEMPTS: ${BANK_MAX_ATTEMPTS:-5}
       BANK_DEADLINE_SECONDS: ${BANK_DEADLINE_SECONDS:-900}

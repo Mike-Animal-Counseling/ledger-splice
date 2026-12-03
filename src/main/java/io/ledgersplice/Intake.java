@@ -91,7 +91,7 @@ class Intake {
             else if (!jobs.complete(claim, m, hash, manifest, platform, bank, items, executor.strategy.name())) return;
             log.info("Reconciled dataset={} items={}", id, items.size());
         } catch (BankClient.Failure failure) {
-            jobs.fail(claim, failure.getMessage(), failure.retry, failure.retryAfter);
+            jobs.fail(claim, failure.getMessage(), failure.retry, failure.retryAfter, failure.throttle);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (Manifest.Waiting wait) {

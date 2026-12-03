@@ -1,6 +1,5 @@
 package io.ledgersplice;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.ByteBuffer;
@@ -18,8 +17,13 @@ class BankClient implements AutoCloseable {
     static final class Failure extends RuntimeException {
         final boolean retry;
         final Duration retryAfter;
+        final boolean throttle;
         Failure(String reason, boolean retry, Duration delay) {
+            this(reason,retry,delay,false);
+        }
+        Failure(String reason, boolean retry, Duration delay, boolean throttle) {
             super(reason);
+            this.throttle = throttle;
             this.retry = retry;
             this.retryAfter = delay;
         }
@@ -60,7 +64,7 @@ class BankClient implements AutoCloseable {
                 return reply.body();
             }
             boolean retry = status == 404 || status == 408 || status == 429 || status == 500 || status == 502 || status == 503 || status == 504;
-            throw new Failure("Bank HTTP " + status, retry, delay(reply.headers().firstValue("Retry-After").orElse("")));
+            throw new Failure("Bank HTTP " + status, retry, delay(reply.headers().firstValue("Retry-After").orElse("")),status == 429);
         } catch (TimeoutException timeoutError) {
             throw new Failure("Bank request timed out", true, Duration.ZERO);
         } catch (ExecutionException error) {

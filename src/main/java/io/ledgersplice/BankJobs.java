@@ -21,14 +21,15 @@ class BankJobs {
 
     BankJobs(JdbcTemplate db, RunStore runs, @Value("${bank.max-attempts:5}") int attempts,
              @Value("${bank.deadline-seconds:900}") int deadlineSeconds,
-             @Value("${bank.timeout-seconds:10}") int timeoutSeconds) {
+             @Value("${bank.timeout-seconds:10}") int timeoutSeconds, @Value("${bank.lease-seconds:0}") int leaseSeconds) {
         if (attempts < 1 || attempts > 30 || deadlineSeconds < 1 || deadlineSeconds > 86400
                 || timeoutSeconds < 1 || timeoutSeconds > 120) throw new IllegalArgumentException("Invalid bank retry budget");
         this.db = db;
         this.runs = runs;
         this.attempts = attempts;
         this.deadlineSeconds = deadlineSeconds;
-        this.leaseSeconds = timeoutSeconds + 60;
+        this.leaseSeconds = leaseSeconds == 0 ? timeoutSeconds + 60 : leaseSeconds;
+        if (this.leaseSeconds <= timeoutSeconds || this.leaseSeconds > 600) throw new IllegalArgumentException("Invalid bank lease");
     }
 
     @Transactional
@@ -39,6 +40,15 @@ class BankJobs {
                   AND (deadline <= clock_timestamp() OR (next_at <= clock_timestamp() AND attempts >= ?))
                 """, id, attempts);
         if (expired > 0) runs.intake(id, "REJECTED", "Fetch budget exhausted");
+        boolean cooling = Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM bank_cooldown WHERE not_before>clock_timestamp())", Boolean.class));
+        if (cooling) {
+            db.update("""
+                    INSERT INTO ingestion(delivery,state,detail) VALUES (?,'WAITING','Bank rate limit cooldown')
+                    ON CONFLICT(delivery) DO NOTHING
+                    """,id);
+            return null;
+        }
         UUID token = UUID.randomUUID();
         List<Integer> result = db.queryForList("""
                 INSERT INTO bank_job AS j(dataset_id,manifest_hash,state,attempts,owner,next_at,deadline,detail)
@@ -60,6 +70,11 @@ class BankJobs {
 
     @Transactional
     public void fail(Claim claim, String detail, boolean transientFailure, Duration retryAfter) {
+        fail(claim,detail,transientFailure,retryAfter,false);
+    }
+
+    @Transactional
+    public void fail(Claim claim, String detail, boolean transientFailure, Duration retryAfter, boolean throttle) {
         long jitterMs = ThreadLocalRandom.current().nextLong(500, 1001) * (1L << Math.min(6, claim.attempt()-1));
         double delay = Math.max(jitterMs / 1000.0, Math.min(86401, retryAfter.toSeconds()));
         var state = db.queryForList("""
@@ -68,6 +83,12 @@ class BankJobs {
                              THEN 'RETRY' ELSE 'FAILED' END
                 WHERE dataset_id=? AND owner=? AND state='FETCHING' RETURNING state
                 """, String.class, detail, delay, transientFailure, attempts, delay, claim.id(), claim.owner());
+        if (!state.isEmpty() && throttle) {
+            db.update("""
+                    INSERT INTO bank_cooldown(singleton,not_before) VALUES (true,clock_timestamp()+make_interval(secs=>?))
+                    ON CONFLICT(singleton) DO UPDATE SET not_before=greatest(bank_cooldown.not_before,excluded.not_before)
+                    """,delay);
+        }
         if (!state.isEmpty()) runs.intake(claim.id(), state.getFirst().equals("RETRY") ? "WAITING" : "REJECTED", detail);
     }
 

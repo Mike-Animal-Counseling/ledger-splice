@@ -1,0 +1,26 @@
+[ {
+  "queryAndReadMs" : 78.746703,
+  "loadMs" : 268.753226,
+  "keys" : 10000,
+  "repeat" : 1
+}, {
+  "queryAndReadMs" : 66.221638,
+  "loadMs" : 191.436743,
+  "keys" : 10000,
+  "repeat" : 2
+}, {
+  "queryAndReadMs" : 51.123704,
+  "loadMs" : 163.046393,
+  "keys" : 10000,
+  "repeat" : 3
+}, {
+  "queryAndReadMs" : 52.506826,
+  "loadMs" : 140.088969,
+  "keys" : 10000,
+  "repeat" : 4
+}, {
+  "queryAndReadMs" : 47.093626,
+  "loadMs" : 159.257941,
+  "keys" : 10000,
+  "repeat" : 5
+} ]
