@@ -1,0 +1,77 @@
+# LedgerSplice
+
+LedgerSplice 把平台账本与银行清算账单按商户、账期及固定水位对账。收到完整输入后自动生成批次，操作员可以通过中文工作台或 JSON API 查看每笔差异和计算依据。
+
+## 启动
+
+需要 Docker Compose v2、POSIX shell 和 OpenSSL。首次构建会下载 Maven 依赖及 Java 镜像。
+
+| 用途 | 命令 | 本机工作台 | 输入 |
+|---|---|---|---|
+| 演示 | `./ledger demo` | http://127.0.0.1:8090 | 自动读取内置合成账单 |
+| 日常 | `./ledger daily` | http://127.0.0.1:8091 | 每 15 秒扫描只读挂载的 `inbox/` |
+
+登录名为 `operator`，密码在首次启动生成的 `.local/demo.env` 或 `.local/daily.env` 的 `OPERATOR_PASSWORD` 中。两种模式各自使用 PostgreSQL 数据卷和凭据。`./ledger daily status` 查看健康状态，`./ledger daily logs` 查看接入日志，`./ledger daily stop` 停止服务并保留数据。日常模式使用 `INBOX_PATH` 可指定其他目录，使用 `POLL_MS` 可调整轮询间隔。
+
+演示启动后打开首个 `demo-v1` 批次。12 个业务键中有 5 笔匹配，另外 7 种主分类各 1 笔。筛选 `AMOUNT_MISMATCH`，交易 T04 的毛额为 10,000，银行净额 9,600，手续费 300，差额为 100 个最小货币单位。T09 是同一事件重投，T05 是不同清算记录重复入账。
+
+## 日常账单如何进入系统
+
+由上游导出器或文件同步作业把账单投递到 `inbox/<datasetId>/`。每个目录对应一个商户的一个账期版本。目录名与清单 ID 必须一致，在服务内全局唯一。服务自动完成校验、匹配与提交。现有接入协议是本地文件投递，渠道侧可以用结算 API、SFTP 或对象存储同步作业生成这些文件。
+
+1. 写入 `platform.csv` 和 `bank.csv`。先写临时文件再原子重命名，最后以同样方式发布 `manifest.json`。目录与文件需要让容器 UID 10001 具备遍历和只读权限。真实账单使用目录 ACL 或专用组来授予读取权限。
+2. 清单声明双方行数、SHA-256、完整性、覆盖截止时间、时区、金额精度和规则。只有两侧都就绪才开始匹配。未到齐显示 `WAITING`，格式或校验失败显示 `REJECTED`，下次轮询会重新检查。零行封账须提交只有表头的 CSV 及对应的零行清单。
+3. 已提交的输入版本固定。更正账单请使用新目录及新 `datasetId`。事务原子保存输入字节、快照与逐笔结果。进程中途退出后下次扫描可重试；多个实例竞争相同版本时由 PostgreSQL 唯一约束保证只产生一个批次。
+4. 核对完成后可将已提交目录移出轮询目录，数据库继续保存审计记录。接入记录保存各投递最近一次可观察状态。
+
+使用合成文件试验日常路径，可执行以下命令。
+
+```sh
+mkdir -p inbox/demo-v1
+install -m 644 src/main/resources/demo-v1/platform.csv inbox/demo-v1/platform.csv
+install -m 644 src/main/resources/demo-v1/manifest.json inbox/demo-v1/manifest.json
+# 此时页面显示等待银行文件，再交付银行账单。
+install -m 644 src/main/resources/demo-v1/bank.csv inbox/demo-v1/bank.csv
+```
+
+[完整示例清单和 CSV](src/main/resources/demo-v1) · [逐笔验收答案](src/test/resources/expected.csv)
+
+## 规则及容量
+
+同一来源的相同事件 ID 和相同内容折叠；同 ID 冲突使整次投递被拒绝。平台侧取快照基准时间之前可见的最高版本。两侧业务键取并集，依次判定重复、缺平台、状态冲突、待结算或缺银行、币种冲突、金额差异和匹配。已结算记录超过到期时刻加上迟到标记。金额以整数最小货币单位解析，差额使用任意精度整数。
+
+本版支持 UTC 下交易时间加 24 小时的日历，每个批次最多两份各 20,000 行、8 MiB 的 CSV。采用有界的逐批顺序匹配，HTTP 使用虚拟线程。渠道节假日日历、拆分清算、多租户授权、远程银行连接和并发策略基准实验属于后续范围。吞吐量与延迟需在目标系统上测量。
+
+## 查询与运维
+
+| 入口 | 用途 |
+|---|---|
+| `GET /`、`GET /runs/{id}` | 批次、最近接入、分类筛选、金额及证据 |
+| `GET /api/v1/ingestions`、`GET /api/v1/runs` | 分页列表，页码从 0 开始，每页 50 条 |
+| `GET /api/v1/runs/{id}` | 运行信息、各分类总数 |
+| `GET /api/v1/runs/{id}/items?category=AMOUNT_MISMATCH&page=0` | 逐笔结果，可选分类 |
+| `GET /actuator/health/readiness` | 进程、数据库及收件目录的就绪探针 |
+| `GET /actuator/metrics` | 已认证的 JVM、HTTP 与连接池指标 |
+
+Compose 只发布本机应用端口，数据库留在内部网络，应用使用非超级用户角色。对团队开放时在入口终止 TLS，并按部署环境配置身份管理、密钥轮换、备份、保留周期及告警。监控就绪探针、接入状态和超预期未到达的账期；整个账期完全未投递时需要由上游排期或外部监控发现。
+
+使用 PostgreSQL 自定义格式备份。下面的命令在本机保存日常库，备份文件包含账单原文，请存入受控位置。
+
+```sh
+(umask 077; docker compose --env-file .local/daily.env -p ledgersplice-daily exec -T db \
+  pg_dump -U postgres -Fc ledger > .local/daily.dump)
+```
+
+在隔离的还原环境中预先创建相同角色和空库，将备份传给 `pg_restore --exit-on-error -U postgres -d <空库>`，然后核对运行数、逐笔结果数以及最近账单水位。数据卷与凭据文件都要纳入部署恢复方案。
+
+## 开发和验证
+
+Java 25 为主运行环境，构建产物兼容 Java 21。Spring Boot 4、PostgreSQL 17、Flyway 与 JDBC。运行完整验证需要 JDK 21+ 和可用的 Docker daemon。
+
+```sh
+./mvnw verify
+```
+
+单元测试逐行对照固定验收答案。Testcontainers 集成测试使用 PostgreSQL 验证完整与空账单、并发重投、等待补齐、事务回滚、重新发布更正版以及带认证的 HTTP / HTML 入口。
+
+启动脚本发现本机 JDK 21+ 时会用 Maven Wrapper 从源码构建，再打包运行镜像。只有 Docker 时由多阶段镜像完成编译。可在开发机或 CI 先执行 `./mvnw verify`，再通过 `LEDGER_BUILD_TARGET=prebuilt ./ledger demo` 把已验证的 JAR 打包到同一 Java 25 运行镜像。

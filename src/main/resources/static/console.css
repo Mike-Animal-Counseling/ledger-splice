@@ -1,0 +1,19 @@
+* { box-sizing: border-box }
+:root { color-scheme: light; font-family: "IBM Plex Sans","Noto Sans CJK SC",system-ui,sans-serif; color:#183a41; background:#f4f7f6 }
+body { margin:0 } header { background:#123c41; color:white; border-bottom:4px solid #5bc1a3 }
+.bar,main { max-width:1180px; margin:auto; padding:0 clamp(16px,4vw,48px) }
+.bar,.tools,nav { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.bar { min-height:64px } .bar a { color:white } .brand { font-size:1.35rem; font-weight:750; letter-spacing:-.04em; text-decoration:none }
+main { padding-top:36px; padding-bottom:40px } h1 { font-size:clamp(28px,4vw,42px); margin:0; letter-spacing:-.04em }
+h2 { font-size:18px; margin:0 0 16px } .muted,small,.empty { color:#51686c } .muted { font-size:14px; margin:10px 0 26px }
+.layout { display:grid; grid-template-columns:1.65fr 1fr; gap:20px; align-items:start }
+.panel,.counts div { background:white; border:1px solid #d4dfdc; border-radius:10px; padding:20px; min-width:0 }
+.scroll { overflow-x:auto } table { width:100%; border-collapse:collapse; text-align:left } th,td { padding:12px 9px; border-bottom:1px solid #dfe8e5; vertical-align:top; overflow-wrap:anywhere; font-size:14px }
+th { color:#4e6266; font-weight:600; background:#f5f8f7; white-space:nowrap } a { color:#076552; text-underline-offset:3px } small { display:block; margin-top:3px; font-size:12px }
+.badge { display:inline-block; border-radius:4px; padding:3px 6px; background:#f8eddb; color:#694e1c; font:600 11px/1.5 "IBM Plex Mono",monospace }
+.MATCHED,.COMPLETED { color:#165e4b; background:#e1f4eb } .REJECTED { background:#ffe5df; color:#8a3427 }
+.feed { padding:10px 0; border-top:1px solid #dce5e2; overflow-wrap:anywhere } .feed strong { margin-right:8px } .num { font-variant-numeric:tabular-nums }
+.counts { display:grid; grid-template-columns:repeat(auto-fit,minmax(142px,1fr)); gap:8px; margin-bottom:18px }
+.counts div { padding:14px } .counts span { font:11px/1.6 monospace; color:#42605d } .counts strong { display:block; font-size:24px }
+.tools { margin-bottom:12px } .tools h2 { margin:0 } form { display:flex; gap:8px; align-items:center; flex-wrap:wrap } select,button { padding:7px; border:1px solid #a4b7b4; background:#fff; border-radius:4px }
+button { background:#166653; color:white; cursor:pointer } nav:not(:empty) { margin-top:12px } @media(max-width:740px){.layout{grid-template-columns:1fr}.panel{padding:14px}}

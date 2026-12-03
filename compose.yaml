@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD}
+    volumes:
+      - ./ops/init-role.sql:/docker-entrypoint-initdb.d/01-ledger.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ledger"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    build:
+      context: .
+      target: ${LEDGER_BUILD_TARGET:-release}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LEDGER_PORT:-8090}:8090"
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/ledger
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:?set OPERATOR_PASSWORD}
+      BIND_ADDRESS: 0.0.0.0
+      SPRING_PROFILES_ACTIVE: ${LEDGER_MODE:-daily}
+      LEDGER_INBOX: /inbox
+      POLL_MS: ${POLL_MS:-15000}
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/actuator/health/readiness"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ${INBOX_PATH:-./inbox}:/inbox:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 768m
+    stop_grace_period: 40s
+volumes:
+  pgdata: {}

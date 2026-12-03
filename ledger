@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+mode=${1:-demo}
+action=${2:-up}
+case "$mode" in demo|daily) ;; *) echo "Usage: ./ledger demo|daily [up|stop|logs|status]" >&2; exit 2;; esac
+case "$action" in up|stop|logs|status) ;; *) echo "Unknown action" >&2; exit 2;; esac
+mkdir -p .local
+if [ ! -d inbox ]; then (umask 022; mkdir -p inbox); fi
+chmod 700 .local
+config=".local/$mode.env"
+if [ ! -f "$config" ]; then
+  (umask 077; tmp=$(mktemp ".local/$mode.XXXXXX"); trap 'rm -f "$tmp"' EXIT
+   admin_password=$(openssl rand -hex 32)
+   db_password=$(openssl rand -hex 32)
+   operator_password=$(openssl rand -hex 24)
+   port=8090
+   if [ "$mode" = daily ]; then port=8091; fi
+   printf 'LEDGER_MODE=%s\nLEDGER_PORT=%s\nPOSTGRES_ADMIN_PASSWORD=%s\nDATABASE_PASSWORD=%s\nOPERATOR_PASSWORD=%s\n' "$mode" "$port" "$admin_password" "$db_password" "$operator_password" > "$tmp"
+   ln "$tmp" "$config" 2>/dev/null || test -f "$config")
+fi
+compose() { docker compose --env-file "$config" -p "ledgersplice-$mode" "$@"; }
+case "$action" in
+  up) if [ -z "${LEDGER_BUILD_TARGET:-}" ] && command -v javac >/dev/null 2>&1; then
+        version=$(javac -version 2>&1 | awk '/^javac / { split($2,v,"."); print v[1] }')
+        if [ "${version:-0}" -ge 21 ]; then
+          ./mvnw -B -ntp -DskipTests package
+          export LEDGER_BUILD_TARGET=prebuilt
+        fi
+      fi
+      compose up --build -d --wait --wait-timeout 150
+      printf 'Operator login: operator. See OPERATOR_PASSWORD in %s\n' "$config"
+      compose port app 8090 ;;
+  stop) compose stop ;;
+  status) compose ps ;;
+  logs) compose logs -f app ;;
+esac

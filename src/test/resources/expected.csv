@@ -1,0 +1,13 @@
+merchant_id,external_transaction_id,primary_result,difference_minor,flag,explanation
+demo-shop,T01,MATCHED,0,,手续费可解释
+demo-shop,T02,MISSING_BANK,,,基准时间恰好等于到期时间，银行侧无记录
+demo-shop,T03,MISSING_PLATFORM,,,仅银行侧有记录
+demo-shop,T04,AMOUNT_MISMATCH,100,,10000 减 9600 减 300
+demo-shop,T05,DUPLICATE,,,同一业务键的两笔独立银行清算记录
+demo-shop,T06,STATUS_MISMATCH,,,平台取消，银行已结算
+demo-shop,T07,PENDING_SETTLEMENT,,,截止前，银行仍在处理
+demo-shop,T08,CURRENCY_MISMATCH,,,平台 USD，银行 EUR
+demo-shop,T09,MATCHED,0,,相同银行源事件被重复投递
+demo-shop,T10,MATCHED,0,LATE_SETTLEMENT,结算时间比到期时间晚一小时
+demo-shop,T11,MATCHED,0,,平台采用最新源版本 2
+demo-shop,T12,MATCHED,,,平台取消且没有银行记录，无需结算

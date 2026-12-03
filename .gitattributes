@@ -1,0 +1,7 @@
+* text=auto
+*.cmd text eol=crlf
+*.csv text eol=lf
+*.json text eol=lf
+*.sh text eol=lf
+mvnw text eol=lf
+ledger text eol=lf

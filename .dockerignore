@@ -1,0 +1,6 @@
+*
+!src/
+!pom.xml
+!target/
+target/*
+!target/ledger-splice-0.1.0.jar
