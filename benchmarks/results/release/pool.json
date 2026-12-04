@@ -1,0 +1,122 @@
+[
+  {
+    "round": 1,
+    "elapsedSeconds": 1.22635175,
+    "acquireP95Ms": 0.112556,
+    "inFlight": 2,
+    "successfulPerSecond": 13.046827714805316,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 0,
+    "poolSize": 2
+  },
+  {
+    "round": 1,
+    "elapsedSeconds": 0.607652043,
+    "acquireP95Ms": 251.168527,
+    "inFlight": 8,
+    "successfulPerSecond": 13.165429281704892,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 8,
+    "poolSize": 2
+  },
+  {
+    "round": 2,
+    "elapsedSeconds": 0.60701996,
+    "acquireP95Ms": 252.339326,
+    "inFlight": 8,
+    "successfulPerSecond": 13.179138293903877,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 8,
+    "poolSize": 2
+  },
+  {
+    "round": 2,
+    "elapsedSeconds": 1.228115439,
+    "acquireP95Ms": 0.269929,
+    "inFlight": 2,
+    "successfulPerSecond": 13.028091246070558,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 0,
+    "poolSize": 2
+  },
+  {
+    "round": 3,
+    "elapsedSeconds": 1.213332937,
+    "acquireP95Ms": 0.051356,
+    "inFlight": 2,
+    "successfulPerSecond": 13.186817494265386,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 0,
+    "poolSize": 2
+  },
+  {
+    "round": 3,
+    "elapsedSeconds": 0.619101541,
+    "acquireP95Ms": 251.41162,
+    "inFlight": 8,
+    "successfulPerSecond": 12.921951360479653,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 8,
+    "poolSize": 2
+  },
+  {
+    "round": 4,
+    "elapsedSeconds": 0.606541645,
+    "acquireP95Ms": 250.810916,
+    "inFlight": 8,
+    "successfulPerSecond": 13.189531281071394,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 8,
+    "poolSize": 2
+  },
+  {
+    "round": 4,
+    "elapsedSeconds": 1.225619005,
+    "acquireP95Ms": 0.103102,
+    "inFlight": 2,
+    "successfulPerSecond": 13.054627853131244,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 0,
+    "poolSize": 2
+  },
+  {
+    "round": 5,
+    "elapsedSeconds": 1.217533578,
+    "acquireP95Ms": 0.174307,
+    "inFlight": 2,
+    "successfulPerSecond": 13.141321347607219,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 0,
+    "poolSize": 2
+  },
+  {
+    "round": 5,
+    "elapsedSeconds": 0.60790701,
+    "acquireP95Ms": 252.461277,
+    "inFlight": 8,
+    "successfulPerSecond": 13.159907466768642,
+    "holdMs": 150,
+    "jobs": 16,
+    "acquireTimeoutMs": 250,
+    "timeouts": 8,
+    "poolSize": 2
+  }
+]

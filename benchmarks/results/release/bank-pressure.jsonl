@@ -1,0 +1,10 @@
+{"jobs":16,"inFlight":2,"elapsedSeconds":0.847441594,"p99FirstAttemptMs":110.686167,"round":1,"throttled":0,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":8,"elapsedSeconds":0.108526989,"p99FirstAttemptMs":107.204949,"round":1,"throttled":14,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":8,"elapsedSeconds":1.14512514,"p99FirstAttemptMs":1142.968017,"round":2,"throttled":13,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":2,"elapsedSeconds":0.843684088,"p99FirstAttemptMs":108.824058,"round":2,"throttled":0,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":2,"elapsedSeconds":0.853966484,"p99FirstAttemptMs":120.593009,"round":3,"throttled":0,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":8,"elapsedSeconds":1.13646213,"p99FirstAttemptMs":1135.085744,"round":3,"throttled":13,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":8,"elapsedSeconds":1.139289084,"p99FirstAttemptMs":1137.204934,"round":4,"throttled":13,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":2,"elapsedSeconds":0.837162678,"p99FirstAttemptMs":105.659509,"round":4,"throttled":0,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":2,"elapsedSeconds":0.878607074,"p99FirstAttemptMs":138.972451,"round":5,"throttled":0,"delayMs":100,"bankSlots":2}
+{"jobs":16,"inFlight":8,"elapsedSeconds":1.114955436,"p99FirstAttemptMs":1113.912306,"round":5,"throttled":13,"delayMs":100,"bankSlots":2}

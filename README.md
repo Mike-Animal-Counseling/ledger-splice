@@ -2,9 +2,17 @@
 
 LedgerSplice 把平台账本与银行清算账单按商户、账期及固定水位对账。收到完整输入后自动生成批次，操作员可以通过中文工作台或 JSON API 查看每笔差异和计算依据。
 
+**项目实测**　Java 25、本机银行固定 200 ms 延迟、8 个批次、3 轮中位数：顺序 4.82 批/秒，四线程固定池 18.92，四个在途虚拟线程 19.05。已在 10,000 个合成交易键上核对逐笔分类、金额差和迟到标志。[负载曲线、JFR 和实验条件](docs/load-study.md)
+
+## 系统架构
+
+![LedgerSplice 系统架构：文件与 Stripe 输入、受限并发的 Java 服务、银行 HTTP、PostgreSQL 和运营工作台](docs/figures/architecture.svg)
+
+后台按批次拉取并匹配；运营人员在工作台查看证据、导出差异、恢复失败的银行任务。银行网络请求在数据库事务外执行，提交时校验租约，避免重启后重复发布。[架构说明与状态流转](docs/architecture.md) · [架构决策记录](docs/decisions/0001-reconciliation.md)
+
 ## 启动
 
-需要 Docker Compose v2、POSIX shell 和 OpenSSL。首次构建会下载 Maven 依赖及 Java 镜像。
+需要 Docker Compose v2、POSIX shell 和 OpenSSL。Stripe 导入命令和完整验收还需 Python 3.11+。首次构建会下载 Maven 依赖及 Java 镜像。
 
 | 用途 | 命令 | 本机工作台 | 输入 |
 |---|---|---|---|
@@ -67,11 +75,15 @@ Java 25 为主运行环境，构建产物兼容 Java 21。Spring Boot 4、Postgr
 
 ```sh
 ./mvnw verify
+python3 -m unittest discover -s adapters/stripe/tests
+python3 benchmarks/test_mock_bank.py
 ```
 
 单元测试逐行对照固定验收答案。Testcontainers 集成测试使用 PostgreSQL 验证完整与空账单、并发重投、等待补齐、事务回滚、重新发布更正版以及带认证的 HTTP / HTML 入口。
 
 启动脚本发现本机 JDK 21+ 时会用 Maven Wrapper 从源码构建，再打包运行镜像。只有 Docker 时由多阶段镜像完成编译。可在开发机或 CI 先执行 `./mvnw verify`，再通过 `LEDGER_BUILD_TARGET=prebuilt ./ledger demo` 把已验证的 JAR 打包到同一 Java 25 运行镜像。
+
+快速验证银行断连和限流可直接运行 `python3 benchmarks/test_mock_bank.py`，约两秒结束。小型 HTTP 压测可运行 `python3 benchmarks/matrix.py target/quick --java "$JAVA_HOME/bin/java" --delays 50 --batches 4 --repeats 2`，生成逐轮 JSONL 和 JFR。
 
 [交付验收记录与复跑步骤](docs/acceptance.md)
 

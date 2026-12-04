@@ -52,6 +52,8 @@ public final class IoStudy {
                     row.put("p50Ms",percentile(latency,.50)); row.put("p95Ms",percentile(latency,.95)); row.put("p99Ms",percentile(latency,.99));
                     row.put("processCpuMs",(os.getProcessCpuTime()-cpu)/1e6); row.put("gcMs",gcMillis()-gc);
                     row.put("heapUsedBytes",ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
+                    var peak = rssPeak();
+                    if (peak.isPresent()) row.put("processRssPeakBytes",peak.getAsLong());
                     row.put("resultDigest",digest);
                     System.out.println(json.writeValueAsString(row));
                 }
@@ -59,6 +61,15 @@ public final class IoStudy {
         } finally { registry.close(); }
     }
 
+    // Linux VmHWM is the process high-water mark since startup, including warm-up.
+    private static OptionalLong rssPeak() throws java.io.IOException {
+        var path = java.nio.file.Path.of("/proc/self/status");
+        if (!java.nio.file.Files.isReadable(path)) return OptionalLong.empty();
+        try (var lines = java.nio.file.Files.lines(path)) {
+            return lines.filter(line -> line.startsWith("VmHWM:"))
+                    .mapToLong(line -> Long.parseLong(line.split("\\s+")[1]) * 1024).findFirst();
+        }
+    }
     private static double percentile(long[] sorted, double p) {
         return sorted[(int)Math.ceil(p*sorted.length)-1]/1e6;
     }

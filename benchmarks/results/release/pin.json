@@ -1,0 +1,50 @@
+[
+  {
+    "variant": "lock",
+    "tasksPerRound": 8,
+    "parkMs": 50,
+    "jdk": "21.0.13+9-1-deb13u2-Debian",
+    "elapsedMs": [
+      50.975482,
+      50.990715,
+      52.818161
+    ],
+    "pinnedIncludingWarmup": 0
+  },
+  {
+    "variant": "monitor",
+    "pinnedIncludingWarmup": 32,
+    "elapsedMs": [
+      402.905132,
+      402.254048,
+      402.938131
+    ],
+    "jdk": "21.0.13+9-1-deb13u2-Debian",
+    "parkMs": 50,
+    "tasksPerRound": 8
+  },
+  {
+    "variant": "lock",
+    "pinnedIncludingWarmup": 0,
+    "elapsedMs": [
+      51.453655,
+      71.155641,
+      51.806719
+    ],
+    "jdk": "25.0.5.1+2-LTS",
+    "parkMs": 50,
+    "tasksPerRound": 8
+  },
+  {
+    "variant": "monitor",
+    "tasksPerRound": 8,
+    "parkMs": 50,
+    "jdk": "25.0.5.1+2-LTS",
+    "elapsedMs": [
+      50.738543,
+      50.650207,
+      50.863266
+    ],
+    "pinnedIncludingWarmup": 0
+  }
+]

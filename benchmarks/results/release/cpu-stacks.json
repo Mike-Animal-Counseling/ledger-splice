@@ -1,0 +1,16 @@
+{
+  "original": {
+    "executionSamples": 534,
+    "matchingSamples": 432,
+    "formatterSamples": 97,
+    "streamSamples": 111,
+    "treeMapSamples": 121
+  },
+  "current": {
+    "executionSamples": 425,
+    "matchingSamples": 313,
+    "formatterSamples": 0,
+    "streamSamples": 69,
+    "treeMapSamples": 117
+  }
+}
