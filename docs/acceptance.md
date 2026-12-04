@@ -1,34 +1,35 @@
-# 集中验收
+# Acceptance and reproduction
 
-验收对象为仓库中可复现的代码、测试和实验记录。运行环境为单团队、固定银行端点和 PostgreSQL 17。以下记录来自合成数据，业务字段映射、清算日历、目标硬件容量、身份及备份要求需要在渠道上线前复核。
+**English** · [简体中文](acceptance.zh-CN.md)
 
-| 检查项 | 已验证的行为 |
+The acceptance environment uses synthetic data, one operator team, one bank endpoint, and PostgreSQL 17. Before onboarding a channel, validate field mappings, its calendar, peak capacity, identity, and backup requirements.
+
+| Check | Verified behavior |
 |---|---|
-| 旧版本升级 | 在已含 V1 批次的数据卷上应用 Flyway 迁移，原有 12 条结果可继续查询；新批次保存来源与执行策略。 |
-| 完整性与金额 | 12 个手工样例和 10,000 个派生交易键的分类、整数差额、迟到标记均与独立预期一致。CSV 导出逐键核对，通过全部分页。 |
-| 自动收数 | 缺少银行覆盖时保持等待，已封账的零行账单可以处理。重复投递与并发重试只生成一个成功批次。 |
-| 恢复 | 集成测试强制终止正在拉取账单的 JVM，再启动新进程。数据库租约允许第二次尝试完成，同一批次只生成一份结果。另测旧所有者迟到、写入失败回滚、操作员取消及重试。 |
-| 故障预算 | 429 触发共享冷却，503 和传输超时按预算重试；半途断连不发布部分账单，下一次成功获取后只提交一次。连接池耗尽后释放连接，再次扫描成功。权限错误、过大响应和校验错误进入可排查状态。 |
-| 可观测性 | 两种模式复用工作台、分页 API、就绪探针和带认证的监控端点；远程任务有独立事件记录。 |
-| 数据恢复 | 一次自定义格式备份恢复到独立空库，核对出 2 个批次、10,012 条结果，所有原始输入及清单哈希一致。 |
+| Upgrade | Flyway migrates a database with a v1 snapshot. The original 12 results remain queryable. New runs retain their source and strategy. |
+| Amounts and classifications | Compared classifications, integer differences, and late flags for 12 hand-written cases and 10,000 generated keys. Checked every row across CSV export pages. |
+| Automatic intake | Missing bank coverage waits, sealed zero-row statements are accepted, and concurrent replay produces one run. |
+| Recovery | Killing a JVM mid-download lets a second process reclaim its lease and produce one run. Tests cover stale workers, rolled-back writes, cancellation, and retries. |
+| Failure budgets | HTTP 429 shares a cooldown. HTTP 503, timeouts, and partial responses retry within budget. Releasing exhausted database connections lets the next scan succeed. Authorization, oversized payload, and validation errors are observable. |
+| Observability | Both modes expose a workbench, paginated API, readiness probe, and authenticated metrics. Remote jobs record transitions. |
+| Backup and restore | An isolated restore verified two runs, 10,012 results, and all source and manifest hashes. |
+| Workbench languages | A fresh browser receives English even with a Chinese request preference. Switching to Simplified Chinese keeps the current run, filter, and page. The saved choice applies to later navigation and English can be restored. CSV classification codes remain stable. |
 
-## 复跑功能检查
+## Functional checks
 
-Java 21.0.13 和 Java 25.0.5.1 已分别通过全部 25 项检查（8 项单元测试、17 项集成测试），均无跳过。
+Run `./mvnw verify` from the repository root. The integration suite uses PostgreSQL through Testcontainers and runs a child process with the same JDK. It exercises the workbench, authentication, HTTP, transactions, and process recovery through their normal entry points.
 
-在仓库根目录运行 `./mvnw verify`。集成测试通过 Testcontainers 创建 PostgreSQL；测试子进程使用同一版本 Java。工作台表单、HTTP 客户端、事务及进程重启均通过正常入口测试。
+## Full-batch reconciliation
 
-## 复跑整批对账
+1. Start `./ledger daily`, then generate a new delivery with `python3 benchmarks/generate.py inbox/acceptance-10k --keys 10000 --seed 41`. The generator publishes the complete directory atomically. Its `expected.csv` serves as the comparison reference.
+2. In the workbench, export the batch with **All** classifications selected. Alternatively, use operator credentials to download `GET /api/v1/runs/{id}/report.csv`.
+3. Run `python3 benchmarks/check_report.py inbox/acceptance-10k/expected.csv <exported-csv>` to check keys, duplicate or missing rows, classification, difference, and late flag.
+4. Run a backup and restore drill on an isolated database and compare counts and hashes. [Operations guide](operations.md)
 
-1. 启动 `./ledger daily`。在一个新的数据集目录运行 `python3 benchmarks/generate.py inbox/acceptance-10k --keys 10000 --seed 41`。生成器在目录内容准备好后才一次性发布；其中 expected.csv 仅用于验收比对。
-2. 在工作台打开该批次，导出**全部**分类的 CSV。也可通过 `GET /api/v1/runs/{id}/report.csv` 用运营凭据下载。
-3. 运行 `python3 benchmarks/check_report.py inbox/acceptance-10k/expected.csv <导出的CSV路径>`。检查涵盖所有业务键、重复行、缺行、主分类、金额差和迟到标记。
-4. 在受控目录执行备份和恢复演练，核对逐批结果数、清单和双方原始文件哈希。[维护手册](operations.md)
+## Performance checks
 
-## 复跑性能检查
+Sequential execution, a fixed pool, and virtual threads reuse the same HTTP client and matcher. The SQL comparison uses the same input and checks every key. Recorded experiments cover 10 ms to 2 s of latency, bank rate limits, database pool saturation, JFR, and matcher optimization. [Report and commands](load-study.md)
 
-顺序、固定池和虚拟线程共用相同 HTTP 客户端和匹配器。每轮包含逐笔正确性检查，SQL 对照使用同库输入。10 ms 至 2 秒延迟曲线、银行限流、数据库连接池、JFR 及匹配器优化均有原始记录。[实验报告与复现命令](load-study.md)
+## Stripe Sandbox acceptance
 
-## Stripe Sandbox 适配验收
-
-10 项 Python 适配器测试已全部通过。运行 `python3 -m unittest discover -s adapters/stripe/tests -v` 可复核分页、净额与打款合计、独立费用、重复导入、队列限流及失败后保留原快照。Java 集成测试从 `./ledger stripe example` 的正常入口发布数据，两次扫描后仅产生一个批次，再经认证 API 导出收款和负数退款，核对差额，检查工作台的余额可用时间说明。样例使用本地响应；外部账号的端到端联调需要该账号的测试密钥、符合条件的 payout 和对应的平台账本。[接入手册](stripe-sandbox.md)
+Run `python3 -m unittest discover -s adapters/stripe/tests -v` to verify pagination, payout totals, separate fees, replay, rate limits, and snapshot preservation after failure. The Java integration test submits `./ledger stripe example`, scans twice to confirm one run, and exports the matched charge and negative refund through authenticated endpoints. The fixture uses local responses. External verification requires a Stripe test key, an eligible payout, and an independent platform ledger. [Stripe Sandbox guide](stripe-sandbox.md)

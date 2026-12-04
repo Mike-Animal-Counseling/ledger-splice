@@ -1,5 +1,7 @@
-# 安全报告
+# Security reporting
 
-如果问题涉及未授权读取账单、跨批次数据泄露、接入身份或快照完整性，请先私下联系维护者。若仓库 Security 页面提供 **Report a vulnerability**，请使用该入口。若入口未显示，可以发一个只含“请求安全联系渠道”的 Issue，待维护者提供私下渠道后再分享细节。
+**English** · [简体中文](SECURITY.zh-CN.md)
 
-私下报告可附受影响的提交号、运行模式、所需权限、合成样例和观察到的影响。请勿在公开 Issue、PR、截图或日志中提供实际账单、访问密钥、密码或个人信息。
+Contact the maintainer privately about unauthorized statement access, cross-batch disclosure, intake authentication, or snapshot integrity. Use **Report a vulnerability** from the repository's Security page when available. If the entry is unavailable, open an Issue asking for a private reporting channel and share the details after the maintainer responds.
+
+In a private report, include the affected commit, runtime mode, required privileges, a synthetic reproduction, and the observed impact. Keep real statements, credentials, and personal information out of public issues, pull requests, screenshots, and logs.

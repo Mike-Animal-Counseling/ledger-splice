@@ -1,49 +1,49 @@
-# 用 Stripe 沙箱核对商户结算
+# Reconcile Stripe Sandbox payouts
 
-适配器读取一个自动打款批次及其全部余额明细，把它们与平台独立提供的账本放进 LedgerSplice 的收件目录。服务按原有扫描周期入库，工作台、API 和 CSV 都能查看结果。使用 Python 3.11+ 标准库。日常服务使用文件接入模式（`BANK_BASE_URL` 留空）。如果服务修改过 `INBOX_PATH`，请将同一宿主机目录传给导入命令的 `--inbox`。
+**English** · [简体中文](stripe-sandbox.zh-CN.md)
 
-## 无账号验收
+The Python 3.11+ adapter reads an automatic payout and all its balance transactions, then places them alongside an independent platform ledger in the inbox. The daily service discovers the delivery on its normal scan. Results appear in the workbench, API, and CSV. Use file mode with `BANK_BASE_URL` empty. If the service sets `INBOX_PATH`, pass the same host path to the importer with `--inbox`.
 
-在仓库目录执行以下命令。
+## Verify without an account
 
 ```sh
 ./ledger stripe example
 ./ledger daily
 ```
 
-工作台中打开 `stripe-example-po_Example`。样例的两页 JSON 由项目提供，在本地重放。两条平台记录在独立 CSV 中。预期 `ch_Example` 的总额为 10,000 美分，手续费 300，净额 9,700。`re_Example` 的总额和净额均为 −2,000。两笔各自的对账差额为零，打款金额为 7,700 美分。再次运行会核验已发布内容。可用 `--inbox` 指向临时目录单独检查输出。
+Open `stripe-example-po_Example`. The bundled sample replays two JSON pages and uses a separate CSV for the two platform records. Charge `ch_Example` has a gross of 10,000 cents, a fee of 300, and a net of 9,700. Refund `re_Example` has a gross and net of −2,000. Both differences are zero and the payout is 7,700 cents. A rerun verifies the published files. Use `--inbox` to inspect a temporary output directory.
 
-## 使用自己的沙箱
+## Use your own Sandbox
 
-1. 给导入进程设置环境变量 `STRIPE_TEST_KEY`。仅支持测试密钥，优先选择对 Payouts 和 Balance Transactions 有读权限的受限测试密钥。客户端仅向 `api.stripe.com` 发 GET 请求，固定使用 API 版本 `2024-06-20`，拒绝重定向。
-2. 从该账户的沙箱选择一个已支付、自动打款、`reconciliation_status=completed` 的批次。需要有待核对的测试交易。手工创建的 payout 无法通过 Stripe 的 payout 过滤器还原组成交易。Stripe 的批次就绪事件名为 `payout.reconciliation_completed`。[Stripe 打款对账文档](https://docs.stripe.com/payouts/reconciliation)
-3. 让平台针对这个 payout 导出已封账的 `platform.csv` 和 `request.json` 到同一个目录。两份文件的格式可参考 [平台侧样例](../adapters/stripe/example/request.json)。`platformSHA256` 和 `platformRows` 由上游导出时生成，行数不含表头。`businessDate` 是该 payout 的 UTC 预计到账日期，用作整个批次的会计日期，允许交易跨日。`asOf` 是平台声明的 UTC 截止时刻，须覆盖余额可用日期。适配器读取调用时 Stripe 返回的完成状态。
-4. 在仓库目录执行以下命令。成功后日常服务将扫描并发布批次 `stripe-po_…`。相同数据可重复投递；同一 payout 若与已发布快照不符，命令返回错误并保留旧结果。
+1. Set `STRIPE_TEST_KEY` in the importer environment. Prefer a restricted test key with read access to Payouts and Balance Transactions. The client makes GET requests to `api.stripe.com`, pins version `2024-06-20`, and rejects redirects.
+2. Choose a paid automatic payout with test transactions and `reconciliation_status=completed`. Stripe's payout filter can retrieve transactions for automatic payouts. Its readiness event is `payout.reconciliation_completed`. [Stripe payout reconciliation](https://docs.stripe.com/payouts/reconciliation)
+3. Export the sealed `platform.csv` and `request.json` into one directory. Generate `platformSHA256` and `platformRows` upstream, excluding the header from the row count. Use the expected UTC payout arrival date as `businessDate` for the entire batch, including transactions spanning several dates. `asOf` is the platform's UTC cutoff and must cover the Stripe availability dates. The importer reads the payout state returned by Stripe at request time. [Platform request example](../adapters/stripe/example/request.json)
+4. Run the importer from the repository root. The service discovers the batch as `stripe-po_…`. An identical replay is safe. Different contents for an already published payout produce an error and preserve the published snapshot.
 
 ```sh
 ./ledger stripe import /path/to/sealed-platform-batch
 ```
 
-平台账本应保留支付时拿到的 `ch_` 收款 ID 和每笔 `re_` 退款 ID。平台侧用独立行记录每笔已入账收款和退款，状态均为 `CAPTURED`，退款的 `gross_minor` 为负。平台缺少交易或金额录错时，工作台会给出缺失或差额。请使用项目原有表头；旧版账本继续使用原有的非负金额规则。
+Keep the original `ch_` charge ID and a distinct `re_` ID for each refund. Use separate `CAPTURED` rows for completed charges and refunds, with a negative `gross_minor` for refunds. Missing transactions and amount differences appear in the workbench. Use the existing headers. The older ledger format continues to enforce nonnegative amounts.
 
-## 日常自动接入
+## Scheduled intake
 
-上游先在暂存目录写完两份文件，再原子重命名成队列下的 `po_…/`。将下列命令接到现有作业调度器或平台封账后的回调。调度进程从环境获取测试密钥。
+Write both files to a staging directory and atomically rename it to `po_…/` under the queue. Run the following command from an existing scheduler or after the platform closes its ledger. Pass the test key in the scheduler environment.
 
 ```sh
 ./ledger stripe sync /path/to/sealed-queue --inbox /path/to/ledger-inbox
 ```
 
-每次扫描都会处理新的已封账目录，复核已入库目录对应的本地快照并跳过网络请求。待出账、分页失败和摘要冲突都会返回非零状态。可修复后再次扫描。收到 401、403 或 429 时停止本轮后续请求。成功批次的三份文件在同一文件系统内原子发布。队列由平台提供 payout ID；服务不主动遍历账户里全部历史交易。
+A scan processes newly sealed directories. It verifies previously published directories locally and skips their network calls. Unfinished payouts, paging failures, and checksum conflicts produce a nonzero exit code and can be retried. HTTP 401, 403, or 429 stops further requests for that scan. The three output files are published atomically on one filesystem. The platform supplies the exact payout ID for each import.
 
-## 对账口径
+## Field mapping
 
-| Stripe 字段或类型 | 项目中的含义 |
+| Stripe field or type | Meaning |
 |---|---|
-| `charge`、`refund` | 用 `source` 作为业务键，保留原始正负号；同一收款的多次退款各有独立退款 ID。 |
-| `amount`、`net`、`fee` | 单位为币种最小单位，每行核对 `amount = net + fee`，再用平台总额逐笔比较。 |
-| `stripe_fee` | 独立费用行以余额交易 `txn_` ID 为业务键；平台可以单独记账核对。 |
-| `available_on` | 用作 Stripe 余额可用时间。工作台的延迟标记按平台业务时间起算 24 小时；这只能衡量 Stripe 余额可用的时点。银行实际入账另需银行账单。 |
-| `payout.balance_transaction` | 若分页中出现打款自身的对应扣款，核对 ID、来源及冲销金额后排除。其余明细净额之和必须等于打款额。 |
+| `charge`, `refund` | `source` is the business key. Signs are preserved and each refund has its own ID. |
+| `amount`, `net`, `fee` | Values are in minor units. The importer checks `amount = net + fee` per row and the matcher compares the platform gross. |
+| `stripe_fee` | A standalone expense uses its balance transaction `txn_` ID. The platform can supply the corresponding ledger row. |
+| `available_on` | Time funds become available in the Stripe balance. The workbench flags lateness after 24 hours from the platform transaction time. Actual bank arrival requires a separate bank statement. |
+| `payout.balance_transaction` | If the payout's own debit appears in the results, validate its ID, source, and amount and exclude it from the payout sum. The remaining net amounts must add up to the payout. |
 
-本版本支持 USD、EUR、GBP、CAD、AUD、JPY 的结算币金额。汇兑场景需平台提供结算币金额；不同申报币种会显示币种不匹配。争议、准备金、转账等未映射的类型会阻止整个批次发布，避免漏记部分金额。每批每侧最多 20,000 行、8 MiB。[Stripe 余额交易字段](https://docs.stripe.com/api/balance_transactions/object)
+Supported settlement currencies are USD, EUR, GBP, CAD, AUD, and JPY. For FX, provide the settlement-currency amount. Different reported currencies produce a currency mismatch. Unmapped transactions such as disputes, reserves, and transfers block publication to prevent incomplete totals. The limit is 20,000 rows and 8 MiB per side. [Stripe balance transaction fields](https://docs.stripe.com/api/balance_transactions/object)

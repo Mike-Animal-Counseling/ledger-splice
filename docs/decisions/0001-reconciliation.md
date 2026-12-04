@@ -1,11 +1,13 @@
-# ADR 1 · 远程账单、同库 SQL 与执行边界
+# ADR 1 · Remote statements, SQL, and execution boundaries
 
-**状态**　已采用
+**English** · [简体中文](0001-reconciliation.zh-CN.md)
 
-**数据在哪里，决定比较什么。** 两侧已经在 PostgreSQL 中时，同库 FULL JOIN 能一次完成大部分匹配。银行账单通过外部接口交付时，数据库无法替应用等待 HTTP、遵守 Retry-After 或判断账单是否完整。项目保留两条可复现实验路径，各自计入导入、查询或网络耗时。SQL 实验使用 v1 日历，并逐笔核对结果。[SQL 对照实测](../performance.md)
+**Status** Accepted
 
-**以独立批次调度。** 一个收件目录内的两侧输入以哈希和水位绑定。按批并行避免拆分同一交易的版本及重复记录。它也限制单批大小，目前每侧上限 20,000 行或 8 MiB。顺序、固定线程池和虚拟线程共享匹配逻辑。每个进程的在途上限独立于数据库池大小，部署多个实例时仍需为数据库和上游分配总预算。
+When both statements are in PostgreSQL, a FULL JOIN performs most of the matching in one query. For remote statements, the application handles HTTP waits, Retry-After, and statement completeness. The project benchmarks both paths and measures import, query, and network costs within their respective scopes. The SQL experiment uses the v1 settlement calendar and compares every result. [Measured SQL baseline](../performance.md)
 
-**先领取，后请求，最后提交。** 持数据库连接等待银行会挤占查询和发布容量。短事务领取带期限的令牌，HTTP 在事务外运行，成功发布时再验证所有权。进程崩溃可能导致再次读取同一账单；最终结果由唯一键和事务保护。文件接入沿用更简单的原子发布路径。[故障验收](../acceptance.md)
+Each inbox directory binds both statements to a hash and coverage cutoff. Scheduling independent batches keeps transaction versions and duplicates together. The per-side limit is 20,000 rows and 8 MiB. All three execution strategies share matching rules. Each process has its own in-flight limit, so a multi-instance deployment needs a shared capacity budget for the database and bank.
 
-**界面与部署。** 单团队工作台和 JSON API 复用 Spring Boot 的认证、分页和查询。前端由服务端渲染，故障重试表单带 CSRF 保护。Stripe 测试密钥仅供上游导入命令读取；网页和数据库无需持有该凭据。
+A short transaction claims the job with an expiring token. Bank requests run outside the database transaction, leaving the connection pool available for queries and writes. On completion, a transaction checks ownership and publishes results. Recovery can reread a statement and still commit one run because the unique key and transaction protect the final result. [Recovery checks](../acceptance.md)
+
+The operator workbench and JSON API use the same Spring Boot authentication, paging, and queries. Server-rendered forms use CSRF protection. The Stripe test key belongs to the upstream importer process.

@@ -87,7 +87,7 @@ class IntakeIT {
         assertTrue(csv.body().contains("re_Example,MATCHED,0"));
         assertTrue(csv.body().contains("gross -2000"));
         assertTrue(csv.body().contains("fee 300"));
-        assertTrue(get("/runs/" + id, true).body().contains("Stripe 余额可用时间"));
+        assertTrue(get("/runs/" + id, true).body().contains("Stripe balance availability time"));
         Path dir = inbox.resolve("stripe-example-po_Example");
         var json = new JsonMapper();
         var legacy = json.readValue(Files.readString(dir.resolve("manifest.json"))
@@ -206,14 +206,52 @@ class IntakeIT {
         assertEquals(1,rows.size());
         assertEquals(100,rows.get(0).get("difference_minor").asInt());
     }
+    @Test void workbenchDefaultsToEnglishAndPersistsChineseAcrossFilteredPages() throws Exception {
+        delivery("manifest.json", "platform.csv", "bank.csv");
+        intake.scan();
+        var handler = new java.net.CookieManager();
+        try (var client = HttpClient.newBuilder().cookieHandler(handler).build()) {
+            String overview = request(client, "/", true).body();
+            assertTrue(overview.contains("lang=\"en\""));
+            assertTrue(overview.contains("Completed runs"));
+            String id = db.queryForObject("SELECT id::text FROM reconciliation_run", String.class);
+            String detail = "/runs/" + id + "?category=AMOUNT_MISMATCH";
+            var localized = request(client, detail + "&page=0&lang=zh-CN", true);
+            assertEquals(200, localized.statusCode(), localized.body());
+            assertTrue(localized.body().contains("lang=\"zh-CN\""));
+            assertTrue(localized.body().contains("金额不一致"));
+            assertTrue(localized.body().contains("手续费 300"));
+            assertTrue(localized.body().contains("category=AMOUNT_MISMATCH&amp;page=0&amp;lang=en"));
+            assertTrue(request(client, "/", true).body().contains("快照已完成对账"));
+            assertTrue(request(client, detail, true).body().contains("判定依据"));
+            var missingRun = request(client, "/runs/" + java.util.UUID.randomUUID(), true, "text/html");
+            assertEquals(404, missingRun.statusCode());
+            assertTrue(missingRun.body().contains("无法完成请求"), missingRun.body());
+            var csv = request(client, "/api/v1/runs/" + id + "/report.csv?category=AMOUNT_MISMATCH", true);
+            assertTrue(csv.body().contains("T04,AMOUNT_MISMATCH,100"));
+            assertTrue(request(client, detail + "&lang=en", true).body().contains("Export CSV"));
+            assertTrue(request(client, "/", true).body().contains("Completed runs"));
+            assertTrue(request(client, "/?lang=unsupported", true).body().contains("lang=\"en\""));
+        }
+    }
+
     private HttpResponse<String> get(String path, boolean authenticate) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+        try (var client = HttpClient.newHttpClient()) {
+            return request(client, path, authenticate);
+        }
+    }
+
+    private HttpResponse<String> request(HttpClient client, String path, boolean authenticate) throws Exception {
+        return request(client, path, authenticate, "*/*");
+    }
+
+    private HttpResponse<String> request(HttpClient client, String path, boolean authenticate, String accept) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Accept-Language", "zh-CN").header("Accept", accept);
         if (authenticate) {
             var credentials = "operator:integration-test-only".getBytes(StandardCharsets.UTF_8);
             request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(credentials));
         }
-        try (var client = HttpClient.newHttpClient()) {
-            return client.send(request.GET().build(),HttpResponse.BodyHandlers.ofString());
-        }
+        return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 }

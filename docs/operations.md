@@ -1,31 +1,33 @@
-# 日常运行与恢复
+# Operations and recovery
 
-一个实例面向同一运营团队和一个可信银行来源。独立商户团队应按访问边界分开部署。数据库保存原始账单和逐笔证据，备份、日志、密钥和数据保留期由运营方管理。
+**English** · [简体中文](operations.zh-CN.md)
 
-## 接入协议
+An instance serves one operator team and one trusted bank source. Deploy separate instances for independent teams. PostgreSQL stores the original statements and per-transaction evidence. Operators manage backups, logs, keys, and data retention.
 
-文件模式使用 README 中的三份输入。HTTP 模式由上游将 `platform.csv` 和双方封账的 `manifest.json` 投递到收件目录。服务自动从配置的 `BANK_BASE_URL` 下获取 `statements/{datasetId}/bank.csv`，响应为完整的 UTF-8 CSV。发布方写入的 SHA-256 和行数绑定银行版本；发生更正时使用新的 datasetId。投递方应保留目录至批次完成。仅有银行侧单笔交易的情况通过双方业务键的并集识别。
+## Intake contract
 
-真实渠道需要提供可映射到这个协议的导出或网关，并核定字段、时区、费额、清算状态和封账信号。URL 由部署方配置。可通过环境提供 Bearer token，客户端仅在 HTTPS 上发送。无凭据的本机回环 HTTP 可用于测试，跳转按终态错误处理。
+File intake uses the three files described in the [README](../README.md). In HTTP mode the upstream producer delivers `platform.csv` and the sealed `manifest.json` for both feeds. The service fetches `statements/{datasetId}/bank.csv` from `BANK_BASE_URL` as a complete UTF-8 CSV. The SHA-256 and row count identify the bank snapshot. Corrections use a new dataset ID. Keep the inbox directory until processing finishes. A union of the business keys in both feeds includes bank-only transactions.
 
-| 变量 | 默认值 | 含义 |
+A bank channel needs a compatible export or gateway with validated fields, time zones, fees, settlement states, and completeness signals. The operator configures the URL and can set a bearer token in the environment. The client sends credentials only over HTTPS. Loopback HTTP without credentials is available for tests. Redirects are treated as permanent failures.
+
+| Variable | Default | Meaning |
 |---|---|---|
-| `BANK_BASE_URL`、`BANK_TOKEN` | 空 | 每个部署对应一个银行来源；URL 为空时读文件 |
-| `LEDGER_STRATEGY` | SEQUENTIAL | SEQUENTIAL、FIXED 或 VIRTUAL；调度单位是一个封账批次 |
-| `LEDGER_CONCURRENCY` | 2 | 单实例最多同时处理 1–8 个批次；容量随批次行数与可用堆内存实测 |
-| `BANK_TIMEOUT_SECONDS` | 10 | 包括接收响应体的单次请求时限 |
-| `BANK_MAX_ATTEMPTS` | 5 | 自动拉取总尝试数，重启后继续计数 |
-| `BANK_DEADLINE_SECONDS` | 900 | 从首次领取起的总期限 |
-| `BANK_LEASE_SECONDS` | 请求时限 + 60 秒 | 覆盖获取、校验和匹配；必须长于单次超时 |
-| `POLL_MS` | 15000 | 一轮扫描完成至下一轮的间隔 |
+| `BANK_BASE_URL`, `BANK_TOKEN` | Empty | One bank source per deployment. An empty URL selects file intake. |
+| `LEDGER_STRATEGY` | SEQUENTIAL | SEQUENTIAL, FIXED, or VIRTUAL. Each task handles one sealed batch. |
+| `LEDGER_CONCURRENCY` | 2 | 1–8 in-flight batches per process. Validate capacity against row counts and available heap. |
+| `BANK_TIMEOUT_SECONDS` | 10 | Per-request timeout including the response body. |
+| `BANK_MAX_ATTEMPTS` | 5 | Total automatic attempts, persisted across restarts. |
+| `BANK_DEADLINE_SECONDS` | 900 | Total window from the first claim. |
+| `BANK_LEASE_SECONDS` | Request timeout + 60 s | Covers fetch, validation, and matching. Must exceed the request timeout. |
+| `POLL_MS` | 15000 | Delay between completing one scan and starting the next. |
 
-未发布或暂时不可用的 HTTP 404、408、429、500、502、503、504 以及网络错误在预算内退避重试。下次允许时间落盘，调度器在之后的扫描考虑该批次。429 同时写入该部署共享的银行冷却窗口，已在途请求可以自行完成。上游超长等待最多记录约一天，本批次无法在期限内完成时进入 FAILED。
+HTTP 404, 408, 429, 500, 502, 503, 504 and transport failures retry with backoff within budget. The next attempt time is persisted. A 429 additionally sets a shared bank cooldown while in-flight requests may finish. A long retry hint is capped at roughly one day. If the next attempt cannot fit within the deadline, the job fails.
 
-接入详情会显示银行任务状态和尝试次数。工作台支持取消正在拉取或等待中的任务，也支持恢复 FAILED 或 CANCELLED 的原版本。操作通过已认证会话和 Spring Security CSRF 表单提交。重新接入会重建尝试预算；历史状态转换保存在 `bank_job_event`。每次领取获得新的所有权标识，迟到的旧响应无法提交。数据库事务同时提交原始输入、结果、审计事件与成功状态。进程在事务前退出后，可在租约到期时重新拉取。
+The workbench shows bank job state and attempts. Authorized operators can cancel active or waiting jobs and retry failed or cancelled snapshots using CSRF-protected forms. A manual retry resets the attempt budget. `bank_job_event` stores state transitions. Each claim has a new owner token. Only the current owner can atomically commit the original inputs, results, event, and success state. A restart can resume after the old lease expires.
 
-## 结算日历
+## Settlement calendars
 
-原清单 schemaVersion 1 采用 UTC 交易时间加 24 小时。schemaVersion 2 可指定渠道版本、IANA 时区及工作日截止点。以下字段与原有快照、币种、双侧清单字段合并使用。
+Manifest v1 uses the UTC transaction time plus 24 hours. Manifest v2 adds a channel version, IANA time zone, and business-day cutoff. Include these fields with the other snapshot, currency, and feed properties.
 
 ```json
 {
@@ -39,21 +41,21 @@
 }
 ```
 
-示例节假日是合成数据。计算从交易当地日期的次日起数，跳过周六、周日和清单内假日。截止时刻按该日的当地时区转换为 UTC。夏令时重叠采用较早偏移，跳时采用 Java 的前移规则。超出日历有效范围的计算会拒绝投递。
+The example holiday is synthetic. Count from the day after the local transaction date, skipping Saturdays, Sundays, and configured holidays. Convert the cutoff on the target date to UTC. A daylight-saving overlap uses the earlier offset and a gap follows Java's forward adjustment. Dates outside the validity window reject the delivery.
 
-## 观测与排障
+## Monitoring and troubleshooting
 
-- `GET /actuator/health/readiness` 检查服务、数据库与收件目录。公网入口需要 TLS，管理端点和数据库应置于受控网络。
-- `GET /actuator/prometheus` 需要运营凭据。采集 `ledger_intake_waiting`、`ledger_intake_rejected`、`ledger_intake_oldest_wait_seconds` 和 `ledger_intake_sample_timestamp_seconds`。最老等待时间从最近一次状态或原因变更开始计算。若采样时间停止推进，应先检查数据库及采集器。
-- `ledger_bank_request_seconds_*` 按 success / error 记录请求数量和耗时。结合 HikariCP、JVM 和 HTTP 指标定位瓶颈。告警阈值需结合出账 SLA 和实测流量设定。
-- 账期整批从未投递时，由上游封账排期监控发现。出现 WAITING 先核对覆盖水位和源文件，REJECTED 检查校验和与字段；修复渠道配置后通过工作台重试。审计接口 `GET /api/v1/ingestions/{id}/events?page=0` 返回最新的 50 个银行事件。
-- 完成批次可按分类导出 RFC 4180 CSV。导出使用游标分批读取，文本列对电子表格公式起始字符做了处理。金额差额保持数值。
+- `GET /actuator/health/readiness` checks the service, database, and inbox. Terminate TLS at the ingress and keep administrative endpoints and PostgreSQL on a controlled network.
+- `GET /actuator/prometheus` requires operator credentials. Scrape `ledger_intake_waiting`, `ledger_intake_rejected`, `ledger_intake_oldest_wait_seconds`, and `ledger_intake_sample_timestamp_seconds`. The oldest wait is measured from the last state or reason change. If the sample timestamp stops advancing, check the database and sampler.
+- `ledger_bank_request_seconds_*` records counts and durations tagged by success or error. Correlate with HikariCP, JVM, and HTTP metrics. Set alerts against observed traffic and the channel SLA.
+- Use upstream scheduling to detect missing business dates. For `WAITING`, check coverage and both feeds. For `REJECTED`, check hashes and fields. Retry the remote job after correcting the channel. `GET /api/v1/ingestions/{id}/events?page=0` lists the latest 50 events.
+- Export finished runs in RFC 4180 CSV, optionally filtered by classification. The cursor-based export escapes spreadsheet formula prefixes in text cells and preserves numeric differences.
 
-## 备份演练
+## Backup drill
 
 ```sh
 python3 ops/backup.py create .local/settlement.dump --mode daily
 python3 ops/backup.py verify .local/settlement.dump --mode daily
 ```
 
-创建阶段校验归档目录并以独占路径发布。验证阶段新建随机命名的独立数据库，在一个事务中恢复，逐批核对结果计数、原清单和双侧 CSV 哈希，随后释放临时库。执行前应预留一个完整副本的磁盘空间。按部署的 RPO/RTO 配置异机加密备份、保留和恢复权限。迁移前先完成备份演练，回退按已验证的旧版本镜像与备份配套执行。
+Creation checks the archive table of contents and publishes it exclusively. Verification restores in a transaction to an isolated, randomly named database, checks per-run counts and manifest and CSV hashes, then removes the temporary database. Reserve enough disk for a full copy. Define off-host encrypted backups, retention, and restoration access according to RPO and RTO. Rehearse restoration before migrations and keep the previously verified image and backup for rollback.

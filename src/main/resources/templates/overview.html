@@ -1,22 +1,24 @@
 <!DOCTYPE html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" th:lang="${#locale.toLanguageTag()}" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="30">
-<title>对账工作台 · LedgerSplice</title><link rel="stylesheet" href="/console.css"></head>
-<body><header><div class="bar"><a class="brand" href="/">LedgerSplice</a><span>对账工作台</span></div></header><main>
-<h1>对账批次</h1>
-<p class="muted">双侧账单到齐后自动对账。页面每 30 秒刷新。</p>
-<div class="layout"><section class="panel"><h2>已完成批次</h2>
-<p class="empty" th:if="${runs.empty}">暂无批次，可在接入记录中查看账单状态。</p>
-<div class="scroll" th:unless="${runs.empty}"><table><thead><tr><th>数据集 / 商户</th><th>账期</th><th>结果数</th></tr></thead>
+<title th:text="#{console.title}">Reconciliation workbench · LedgerSplice</title><link rel="stylesheet" href="/console.css"></head>
+<body><header><div class="bar"><a class="brand" href="/">LedgerSplice</a><span th:text="#{console.label}">Reconciliation workbench</span><div class="language" role="group" aria-label="Language" th:attr="aria-label=#{language.label}">
+<a href="?lang=en" th:href="@{/(page=${page},lang='en')}" lang="en" hreflang="en" th:attr="aria-current=${#locale.language == 'en' ? 'true' : null}">English</a>
+<a href="?lang=zh-CN" th:href="@{/(page=${page},lang='zh-CN')}" lang="zh-CN" hreflang="zh-CN" th:attr="aria-current=${#locale.language == 'zh' ? 'true' : null}">简体中文</a></div></div></header><main>
+<h1 th:text="#{runs.title}">Reconciliation runs</h1>
+<p class="muted" th:text="#{runs.description}">Reconciliation starts when both statements are ready. This page refreshes every 30 seconds.</p>
+<div class="layout"><section class="panel"><h2 th:text="#{runs.completed}">Completed runs</h2>
+<p class="empty" th:if="${runs.empty}" th:text="#{runs.empty}">No runs yet. Check recent deliveries for statement status.</p>
+<div class="scroll" th:unless="${runs.empty}"><table><thead><tr><th th:text="#{runs.dataset}">Dataset / merchant</th><th th:text="#{runs.date}">Business date</th><th th:text="#{runs.rows}">Results</th></tr></thead>
 <tbody><tr th:each="r : ${runs}"><td><a th:href="@{/runs/{id}(id=${r.id})}" th:text="${r.dataset_id}"></a><small th:text="${r.merchant_id}"></small></td>
 <td th:text="${r.business_date}"></td><td class="num" th:text="${r.item_count}"></td></tr></tbody></table></div>
-<nav><a th:if="${page > 0}" th:href="@{/(page=${page - 1})}">上一页</a><a th:if="${runs.size() == 50}" th:href="@{/(page=${page + 1})}">下一页</a></nav></section>
-<section class="panel"><h2>最近接入</h2><p class="empty" th:if="${intakes.empty}">正在等待首份账单。</p>
+<nav><a th:if="${page > 0}" th:href="@{/(page=${page - 1})}" th:text="#{page.previous}">Previous page</a><a th:if="${runs.size() == 50}" th:href="@{/(page=${page + 1})}" th:text="#{page.next}">Next page</a></nav></section>
+<section class="panel"><h2 th:text="#{intake.title}">Recent deliveries</h2><p class="empty" th:if="${intakes.empty}" th:text="#{intake.empty}">Waiting for the first statement.</p>
 <article th:each="i : ${intakes}" class="feed"><strong th:text="${i.delivery}"></strong>
-<span class="badge" th:classappend="${i.state}" th:text="${i.state}"></span><small th:text="${i.detail}"></small>
+<span class="badge" th:classappend="${i.state}" th:text="#{'state.' + ${i.state}}"></span><small th:text="${@consoleMessages.diagnostic(i.detail, #locale)}"></small>
 <div th:if="${i.bank_state != null}">
-<small th:text="|银行任务 ${i.bank_state} · 已尝试 ${i.attempts} 次|"></small>
-<form method="post" th:if="${i.bank_state == 'FETCHING' or i.bank_state == 'RETRY'}" th:action="@{/operations/{id}/cancel(id=${i.delivery})}"><button>取消接入</button></form>
-<form method="post" th:if="${i.bank_state == 'FAILED' or i.bank_state == 'CANCELLED'}" th:action="@{/operations/{id}/retry(id=${i.delivery})}"><button>重新接入</button></form>
+<small th:text="#{intake.bank(${@consoleMessages.state(i.bank_state, #locale)},${i.attempts})}"></small>
+<form method="post" th:if="${i.bank_state == 'FETCHING' or i.bank_state == 'RETRY'}" th:action="@{/operations/{id}/cancel(id=${i.delivery})}"><button th:text="#{intake.cancel}">Cancel delivery</button></form>
+<form method="post" th:if="${i.bank_state == 'FAILED' or i.bank_state == 'CANCELLED'}" th:action="@{/operations/{id}/retry(id=${i.delivery})}"><button th:text="#{intake.retry}">Retry delivery</button></form>
 </div></article>
 </section></div></main></body></html>

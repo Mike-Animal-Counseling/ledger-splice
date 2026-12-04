@@ -1,17 +1,19 @@
 <!DOCTYPE html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" th:lang="${#locale.toLanguageTag()}" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title th:text="|${run.dataset_id} · LedgerSplice|"></title><link rel="stylesheet" href="/console.css"></head>
-<body><header><div class="bar"><a class="brand" href="/">LedgerSplice</a><a href="/">返回批次列表</a></div></header>
-<main><h1 th:text="${run.dataset_id}"></h1><p class="muted" th:text="|${run.merchant_id} · 账期 ${run.business_date} · 共 ${run.item_count} 笔|"></p>
-<p class="muted" th:if="${run.rule_version == 'stripe-sandbox-v1'}">Stripe 沙箱规则 · 结算时间取 Stripe 余额可用时间。退款按负数核对。</p>
-<div class="counts"><div th:each="c : ${counts}"><span th:text="${c.classification}"></span><strong th:text="${c.total}"></strong></div></div>
-<section class="panel"><div class="tools"><h2>逐笔对账结果</h2><a th:href="@{/api/v1/runs/{id}/report.csv(id=${run.id},category=${selected})}">导出 CSV</a><form method="get"><label for="category">分类</label>
-<select id="category" name="category"><option value="">全部</option><option th:each="c : ${categories}" th:value="${c}" th:text="${c}" th:selected="${c == selected}"></option></select>
-<button>筛选</button></form></div><p class="empty" th:if="${items.empty}">当前条件下没有结果。</p>
-<div class="scroll" th:unless="${items.empty}"><table><thead><tr><th>交易</th><th>分类</th><th>差额¹</th><th>判定依据</th></tr></thead>
-<tbody><tr th:each="i : ${items}"><td th:text="${i.transaction_id}"></td><td><span class="badge" th:classappend="${i.classification}" th:text="${i.classification}"></span><small th:if="${i.late}" th:text="${run.rule_version == 'stripe-sandbox-v1' ? '余额可用超时' : '延迟到账'}">延迟到账</small></td>
-<td class="num" th:text="${i.difference_minor == null ? '—' : i.difference_minor}"></td><td th:text="${i.evidence}"></td></tr></tbody></table></div>
-<nav><a th:if="${page > 0}" th:href="@{/runs/{id}(id=${run.id},category=${selected},page=${page - 1})}">上一页</a>
-<a th:if="${items.size() == 50}" th:href="@{/runs/{id}(id=${run.id},category=${selected},page=${page + 1})}">下一页</a></nav></section>
-<p class="muted">¹ 差额以交易币种的最小单位显示。— 表示该规则无需比较金额。</p></main></body></html>
+<body><header><div class="bar"><a class="brand" href="/">LedgerSplice</a><a href="/" th:text="#{runs.back}">Back to runs</a><div class="language" role="group" aria-label="Language" th:attr="aria-label=#{language.label}">
+<a href="?lang=en" th:href="@{/runs/{id}(id=${run.id},category=${selected},page=${page},lang='en')}" lang="en" hreflang="en" th:attr="aria-current=${#locale.language == 'en' ? 'true' : null}">English</a>
+<a href="?lang=zh-CN" th:href="@{/runs/{id}(id=${run.id},category=${selected},page=${page},lang='zh-CN')}" lang="zh-CN" hreflang="zh-CN" th:attr="aria-current=${#locale.language == 'zh' ? 'true' : null}">简体中文</a></div></div></header>
+<main><h1 th:text="${run.dataset_id}"></h1><p class="muted" th:text="#{detail.summary(${run.merchant_id},${run.business_date.toString()},${run.item_count})}"></p>
+<p class="muted" th:if="${run.rule_version == 'stripe-sandbox-v1'}" th:text="#{detail.stripe}">Stripe Sandbox uses the Stripe balance availability time for settlement. Refunds are reconciled as negative amounts.</p>
+<div class="counts"><div th:each="c : ${counts}"><span th:text="#{'category.' + ${c.classification}}"></span><strong th:text="${c.total}"></strong></div></div>
+<section class="panel"><div class="tools"><h2 th:text="#{detail.title}">Transaction results</h2><a th:href="@{/api/v1/runs/{id}/report.csv(id=${run.id},category=${selected})}" th:text="#{detail.export}">Export CSV</a><form method="get"><label for="category" th:text="#{detail.category}">Classification</label>
+<select id="category" name="category"><option value="" th:text="#{detail.all}">All</option><option th:each="c : ${categories}" th:value="${c}" th:text="#{'category.' + ${c}}" th:selected="${c == selected}"></option></select>
+<button th:text="#{detail.filter}">Filter</button></form></div><p class="empty" th:if="${items.empty}" th:text="#{detail.empty}">No results match the current filter.</p>
+<div class="scroll" th:unless="${items.empty}"><table><thead><tr><th th:text="#{detail.transaction}">Transaction</th><th th:text="#{detail.category}">Classification</th><th th:text="#{detail.difference}">Difference¹</th><th th:text="#{detail.evidence}">Evidence</th></tr></thead>
+<tbody><tr th:each="i : ${items}"><td th:text="${i.transaction_id}"></td><td><span class="badge" th:classappend="${i.classification}" th:text="#{'category.' + ${i.classification}}"></span><small th:if="${i.late}" th:text="${run.rule_version == 'stripe-sandbox-v1'} ? #{detail.balanceLate} : #{detail.late}">Late settlement</small></td>
+<td class="num" th:text="${i.difference_minor == null ? '—' : i.difference_minor}"></td><td th:text="${@consoleMessages.evidence(i.evidence, #locale)}"></td></tr></tbody></table></div>
+<nav><a th:if="${page > 0}" th:href="@{/runs/{id}(id=${run.id},category=${selected},page=${page - 1})}" th:text="#{page.previous}">Previous page</a>
+<a th:if="${items.size() == 50}" th:href="@{/runs/{id}(id=${run.id},category=${selected},page=${page + 1})}" th:text="#{page.next}">Next page</a></nav></section>
+<p class="muted" th:text="#{detail.units}">¹ Differences use the smallest unit of the transaction currency. A dash indicates that the rule does not compare amounts.</p></main></body></html>

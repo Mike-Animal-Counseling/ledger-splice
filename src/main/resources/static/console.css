@@ -17,3 +17,5 @@ th { color:#4e6266; font-weight:600; background:#f5f8f7; white-space:nowrap } a 
 .counts div { padding:14px } .counts span { font:11px/1.6 monospace; color:#42605d } .counts strong { display:block; font-size:24px }
 .tools { margin-bottom:12px } .tools h2 { margin:0 } form { display:flex; gap:8px; align-items:center; flex-wrap:wrap } select,button { padding:7px; border:1px solid #a4b7b4; background:#fff; border-radius:4px }
 button { background:#166653; color:white; cursor:pointer } nav:not(:empty) { margin-top:12px } @media(max-width:740px){.layout{grid-template-columns:1fr}.panel{padding:14px}}
+.language { display:flex; gap:12px; align-items:center; font-size:.875rem }
+.language [aria-current="true"] { font-weight:750; text-decoration-thickness:2px }

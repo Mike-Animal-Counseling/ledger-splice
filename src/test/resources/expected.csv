@@ -1,13 +1,13 @@
 merchant_id,external_transaction_id,primary_result,difference_minor,flag,explanation
-demo-shop,T01,MATCHED,0,,手续费可解释
-demo-shop,T02,MISSING_BANK,,,基准时间恰好等于到期时间，银行侧无记录
-demo-shop,T03,MISSING_PLATFORM,,,仅银行侧有记录
-demo-shop,T04,AMOUNT_MISMATCH,100,,10000 减 9600 减 300
-demo-shop,T05,DUPLICATE,,,同一业务键的两笔独立银行清算记录
-demo-shop,T06,STATUS_MISMATCH,,,平台取消，银行已结算
-demo-shop,T07,PENDING_SETTLEMENT,,,截止前，银行仍在处理
-demo-shop,T08,CURRENCY_MISMATCH,,,平台 USD，银行 EUR
-demo-shop,T09,MATCHED,0,,相同银行源事件被重复投递
-demo-shop,T10,MATCHED,0,LATE_SETTLEMENT,结算时间比到期时间晚一小时
-demo-shop,T11,MATCHED,0,,平台采用最新源版本 2
-demo-shop,T12,MATCHED,,,平台取消且没有银行记录，无需结算
+demo-shop,T01,MATCHED,0,,Fees explain the difference
+demo-shop,T02,MISSING_BANK,,,The cutoff equals the due time and the bank record is missing
+demo-shop,T03,MISSING_PLATFORM,,,Only the bank has a record
+demo-shop,T04,AMOUNT_MISMATCH,100,,Gross minus net and fees leaves a difference
+demo-shop,T05,DUPLICATE,,,Two distinct bank records exist
+demo-shop,T06,STATUS_MISMATCH,,,The platform cancelled the transaction but the bank settled it
+demo-shop,T07,PENDING_SETTLEMENT,,,The bank is still processing before the due time
+demo-shop,T08,CURRENCY_MISMATCH,,,The platform and bank disagree on currency
+demo-shop,T09,MATCHED,0,,An identical source event is replayed
+demo-shop,T10,MATCHED,0,LATE_SETTLEMENT,Settlement occurred one hour after the due time
+demo-shop,T11,MATCHED,0,,"The platform uses the latest source version, 2"
+demo-shop,T12,MATCHED,,,The platform cancelled the transaction and no bank settlement was required
