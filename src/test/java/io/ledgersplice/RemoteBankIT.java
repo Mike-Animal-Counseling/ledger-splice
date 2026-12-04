@@ -33,6 +33,7 @@ class RemoteBankIT {
     static final AtomicInteger requests = new AtomicInteger();
     static volatile int status;
     static volatile long delay;
+    static volatile boolean truncate;
     @BeforeAll static void startBank() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/statements/demo-v1/bank.csv", e -> {
@@ -42,7 +43,7 @@ class RemoteBankIT {
                 e.getResponseHeaders().set("Retry-After","3");
                 e.sendResponseHeaders(status,data.length);
                 try { Thread.sleep(delay); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
-                e.getResponseBody().write(data);
+                e.getResponseBody().write(data, 0, truncate ? 64 : data.length);
             }
         });
         server.setExecutor(handlers);
@@ -63,7 +64,7 @@ class RemoteBankIT {
     @Autowired JsonMapper json;
     @BeforeEach void reset() {
         db.execute("TRUNCATE bank_cooldown,bank_job_event,bank_job,ingestion,reconciliation_run,reconciliation_item");
-        status = 200; delay = 0; requests.set(0);
+        status = 200; delay = 0; truncate = false; requests.set(0);
     }
     void scan() {
         intake.process("demo-v1",(name,limit) -> {
@@ -88,6 +89,18 @@ class RemoteBankIT {
         assertEquals(2,requests.get());
         assertEquals(12,db.queryForObject("SELECT count(*) FROM reconciliation_item",Integer.class));
     }
+    @Test void brokenResponseRetriesWithoutPublishingPartialData() {
+        truncate = true;
+        scan();
+        assertEquals("RETRY", state());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM reconciliation_run", Integer.class));
+        truncate = false;
+        advance();
+        scan();
+        assertEquals("DONE", state());
+        assertEquals(12, db.queryForObject("SELECT count(*) FROM reconciliation_item", Integer.class));
+    }
+
     @Test void streamingTimeoutAndPersistentFailureStopAtBudget() {
         delay = 2200;
         scan();

@@ -4,6 +4,8 @@ import argparse
 import collections
 import hashlib
 import re
+import socket
+import struct
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,15 +18,18 @@ parser.add_argument("--jitter-ms", type=int, default=0)
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--fail-first", type=int, default=0)
 parser.add_argument("--status", type=int, choices=[429, 500, 503], default=503)
+parser.add_argument("--reset-first", type=int, default=0, help="reset the first N responses per dataset mid-body")
 parser.add_argument("--retry-after", type=int, default=1)
+parser.add_argument("--max-rps", type=int, default=0, help="accepted requests per rolling second; 0 disables")
 parser.add_argument("--max-active", type=int, default=16)
 args = parser.parse_args()
-if min(args.delay_ms, args.jitter_ms, args.fail_first, args.retry_after) < 0 or args.max_active < 1:
+if min(args.delay_ms, args.jitter_ms, args.fail_first, args.reset_first, args.retry_after, args.max_rps) < 0 or args.max_active < 1:
     parser.error("invalid scenario limits")
 payload = (Path(__file__).resolve().parents[1] / "src/main/resources/demo-v1/bank.csv").read_bytes()
 slots = threading.BoundedSemaphore(args.max_active)
 attempts = collections.Counter()
 lock = threading.Lock()
+accepted = collections.deque()
 
 class Statement(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -36,14 +41,37 @@ class Statement(BaseHTTPRequestHandler):
             return
         try:
             attempt = 1
-            if args.fail_first:
-                with lock:
+            with lock:
+                if args.max_rps:
+                    now = time.monotonic()
+                    while accepted and accepted[0] <= now - 1:
+                        accepted.popleft()
+                    if len(accepted) >= args.max_rps:
+                        limited = True
+                    else:
+                        accepted.append(now)
+                        limited = False
+                else:
+                    limited = False
+                if not limited and (args.fail_first or args.reset_first):
                     attempts[self.path] += 1
                     attempt = attempts[self.path]
+            if limited:
+                self.fault(429)
+                return
             stable = hashlib.sha256(f"{args.seed}:{self.path}:{attempt}".encode()).digest()
             jitter = int.from_bytes(stable[:4], "big") % (args.jitter_ms + 1)
             time.sleep((args.delay_ms + jitter) / 1000)
-            if attempt <= args.fail_first:
+            if attempt <= args.reset_first:
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload[:64])
+                self.wfile.flush()
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                self.close_connection = True
+                return
+            if attempt <= args.reset_first + args.fail_first:
                 self.fault(args.status)
                 return
             self.send_response(200)

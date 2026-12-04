@@ -25,8 +25,11 @@ final class Matching {
         List<Item> items = new ArrayList<>(keys.size());
         for (String key : keys) {
             var candidates = platforms.getOrDefault(key, List.of());
-            long newest = candidates.stream().mapToLong(Platform::version).max().orElse(0);
-            var current = candidates.stream().filter(row -> row.version() == newest).toList();
+            var current = candidates;
+            if (candidates.size() > 1) {
+                long newest = candidates.stream().mapToLong(Platform::version).max().orElseThrow();
+                current = candidates.stream().filter(row -> row.version() == newest).toList();
+            }
             items.add(match(key, current, banks.getOrDefault(key, List.of()), asOf, settlementDue));
         }
         return items;
@@ -57,7 +60,8 @@ final class Matching {
             return new Item(key, Category.CURRENCY_MISMATCH, null, late, p.currency() + " / " + b.currency());
         }
         BigInteger difference = BigInteger.valueOf(p.gross()).subtract(BigInteger.valueOf(b.net())).subtract(BigInteger.valueOf(b.fee()));
-        String evidence = "%s gross %d − bank net %d − fee %d = %s · %s".formatted(p.currency(), p.gross(), b.net(), b.fee(), difference, b.reference());
+        String evidence = p.currency() + " gross " + p.gross() + " − bank net " + b.net()
+                + " − fee " + b.fee() + " = " + difference + " · " + b.reference();
         return new Item(key, difference.signum() == 0 ? Category.MATCHED : Category.AMOUNT_MISMATCH, difference, late, evidence);
     }
 }

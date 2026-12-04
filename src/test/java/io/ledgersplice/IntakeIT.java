@@ -96,6 +96,23 @@ class IntakeIT {
                 Files.readAllBytes(dir.resolve("platform.csv")), Files.readAllBytes(dir.resolve("bank.csv"))));
     }
 
+    @Test void exhaustedConnectionPoolRecoversOnNextScan() throws Exception {
+        delivery("manifest.json", "platform.csv", "bank.csv");
+        var pool = db.getDataSource().unwrap(com.zaxxer.hikari.HikariDataSource.class);
+        var held = new ArrayList<java.sql.Connection>();
+        try {
+            for (int i = 0; i < pool.getMaximumPoolSize(); i++) held.add(pool.getConnection());
+            assertThrows(org.springframework.jdbc.CannotGetJdbcConnectionException.class, intake::scan);
+        } finally {
+            for (var connection : held) connection.close();
+        }
+        assertEquals(0, count("reconciliation_run"));
+        intake.scan();
+        intake.scan();
+        assertEquals(1, count("reconciliation_run"));
+        assertEquals(12, count("reconciliation_item"));
+    }
+
     @Test void checksumFailureCanBeRepaired() throws Exception {
         var dir = delivery("manifest.json","platform.csv","bank.csv");
         Files.writeString(dir.resolve("bank.csv"),"bad");
