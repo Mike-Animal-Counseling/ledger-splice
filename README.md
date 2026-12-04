@@ -74,3 +74,7 @@ Java 25 为主运行环境，构建产物兼容 Java 21。Spring Boot 4、Postgr
 启动脚本发现本机 JDK 21+ 时会用 Maven Wrapper 从源码构建，再打包运行镜像。只有 Docker 时由多阶段镜像完成编译。可在开发机或 CI 先执行 `./mvnw verify`，再通过 `LEDGER_BUILD_TARGET=prebuilt ./ledger demo` 把已验证的 JAR 打包到同一 Java 25 运行镜像。
 
 [交付验收记录与复跑步骤](docs/acceptance.md)
+
+## Stripe Sandbox 商户结算
+
+运行 `./ledger stripe example` 和 `./ledger daily` 可用随仓库提供的两页样例核对收款、手续费与退款。用自己的测试账号时，`./ledger stripe import` 可拉取指定打款批次，`./ledger stripe sync` 可接入平台的封账队列。[沙箱接入与核对口径](docs/stripe-sandbox.md)

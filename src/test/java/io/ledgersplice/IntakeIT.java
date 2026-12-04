@@ -73,6 +73,29 @@ class IntakeIT {
         assertEquals(12,count("reconciliation_item"));
     }
 
+    @Test void stripeExampleReconcilesSignedRefundThroughApiAndPreservesV1() throws Exception {
+        var process = new ProcessBuilder("./ledger", "stripe", "example", "--inbox", inbox.toString())
+                .redirectErrorStream(true).start();
+        assertEquals(0, process.waitFor(), new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+        intake.scan();
+        intake.scan();
+        assertEquals(1, count("reconciliation_run"));
+        String id = db.queryForObject("SELECT id::text FROM reconciliation_run", String.class);
+        var csv = get("/api/v1/runs/" + id + "/report.csv", true);
+        assertEquals(200, csv.statusCode());
+        assertTrue(csv.body().contains("ch_Example,MATCHED,0"));
+        assertTrue(csv.body().contains("re_Example,MATCHED,0"));
+        assertTrue(csv.body().contains("gross -2000"));
+        assertTrue(csv.body().contains("fee 300"));
+        assertTrue(get("/runs/" + id, true).body().contains("Stripe 余额可用时间"));
+        Path dir = inbox.resolve("stripe-example-po_Example");
+        var json = new JsonMapper();
+        var legacy = json.readValue(Files.readString(dir.resolve("manifest.json"))
+                .replace("stripe-sandbox-v1", "v1"), Manifest.class);
+        assertThrows(Manifest.InvalidDelivery.class, () -> FeedReader.parse(legacy,
+                Files.readAllBytes(dir.resolve("platform.csv")), Files.readAllBytes(dir.resolve("bank.csv"))));
+    }
+
     @Test void checksumFailureCanBeRepaired() throws Exception {
         var dir = delivery("manifest.json","platform.csv","bank.csv");
         Files.writeString(dir.resolve("bank.csv"),"bad");

@@ -1,0 +1,19 @@
+{
+  "object": "list",
+  "has_more": false,
+  "data": [
+    {
+      "object": "balance_transaction",
+      "id": "txn_Refund",
+      "source": "re_Example",
+      "type": "refund",
+      "amount": -2000,
+      "fee": 0,
+      "net": -2000,
+      "currency": "usd",
+      "status": "available",
+      "created": 1767916800,
+      "available_on": 1768003200
+    }
+  ]
+}

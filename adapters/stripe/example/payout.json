@@ -1,0 +1,13 @@
+{
+  "object": "payout",
+  "id": "po_Example",
+  "livemode": false,
+  "automatic": true,
+  "status": "paid",
+  "reconciliation_status": "completed",
+  "amount": 7700,
+  "currency": "usd",
+  "created": 1768089600,
+  "arrival_date": 1768176000,
+  "balance_transaction": "txn_Payout"
+}

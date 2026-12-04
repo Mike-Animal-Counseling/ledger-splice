@@ -38,7 +38,7 @@ final class FeedReader {
             Instant when = Instant.parse(r.get("business_at"));
             require(!when.isAfter(Instant.parse(r.get("available_at"))), "Business timestamp after availability");
             return new Matching.Platform(r.get("external_transaction_id"), r.get("source_event_id"), version,
-                    status, amount(r, "gross_minor"), r.get("currency"), when);
+                    status, amount(m, r, "gross_minor"), r.get("currency"), when);
         });
         var banks = rows(m, "bank", bank, BANK, r -> {
             String status = r.get("status");
@@ -47,7 +47,7 @@ final class FeedReader {
             Instant when = settled ? Instant.parse(r.get("settled_at")) : null;
             require(!settled || !when.isAfter(Instant.parse(r.get("available_at"))), "Settlement after availability");
             return new Matching.Bank(r.get("external_transaction_id"), r.get("source_event_id"), id(r, "settlement_ref"),
-                    status, settled ? amount(r, "net_minor") : null, settled ? amount(r, "fee_minor") : null,
+                    status, settled ? amount(m, r, "net_minor") : null, settled ? amount(m, r, "fee_minor") : null,
                     r.get("currency"), when);
         });
         return new Input(platforms, banks);
@@ -83,9 +83,9 @@ final class FeedReader {
         require(!value.isBlank() && value.length() <= 160 && value.chars().noneMatch(Character::isISOControl), "Invalid identifier");
         return value;
     }
-    private static long amount(CSVRecord row, String field) {
+    private static long amount(Manifest manifest, CSVRecord row, String field) {
         long value = Long.parseLong(row.get(field));
-        require(value >= 0, "Negative amount in v1");
+        require(value >= 0 || manifest.stripeSandbox(), "Negative amount in v1");
         return value;
     }
     static String digest(byte[] bytes) {

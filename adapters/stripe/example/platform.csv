@@ -1,0 +1,3 @@
+merchant_id,business_date,external_transaction_id,source_event_id,source_version,status,gross_minor,currency,business_at,available_at
+example-shop,2026-01-12,ch_Example,order-123,1,CAPTURED,10000,USD,2026-01-09T12:00:00Z,2026-01-09T12:01:00Z
+example-shop,2026-01-12,re_Example,refund-456,1,CAPTURED,-2000,USD,2026-01-09T16:00:00Z,2026-01-09T16:01:00Z

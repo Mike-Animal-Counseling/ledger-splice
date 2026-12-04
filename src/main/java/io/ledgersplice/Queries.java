@@ -12,7 +12,8 @@ class Queries {
     Queries(JdbcTemplate db) { this.db = db; }
 
     private static final String RUN = """
-            SELECT id,dataset_id,merchant_id,business_date,as_of,completed_at,item_count,strategy,bank_source
+            SELECT id,dataset_id,merchant_id,business_date,as_of,completed_at,item_count,strategy,bank_source,
+                   convert_from(manifest,'UTF8')::jsonb ->> 'ruleVersion' AS rule_version
             FROM reconciliation_run
             """;
     List<Map<String,Object>> runs(int page) {

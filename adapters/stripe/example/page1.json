@@ -1,0 +1,19 @@
+{
+  "object": "list",
+  "has_more": true,
+  "data": [
+    {
+      "object": "balance_transaction",
+      "id": "txn_Charge",
+      "source": "ch_Example",
+      "type": "charge",
+      "amount": 10000,
+      "fee": 300,
+      "net": 9700,
+      "currency": "usd",
+      "status": "available",
+      "created": 1767916800,
+      "available_on": 1768003200
+    }
+  ]
+}

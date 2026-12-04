@@ -1,0 +1,8 @@
+{
+  "payout": "po_Example",
+  "merchantId": "example-shop",
+  "businessDate": "2026-01-12",
+  "asOf": "2026-01-13T00:00:00Z",
+  "platformRows": 2,
+  "platformSHA256": "790e52b3d56320da57e98dfc784ecddb9b9b03cbbcbae6bc33924b86b29b3569"
+}

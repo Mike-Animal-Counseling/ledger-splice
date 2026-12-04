@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+if [ "${1:-}" = stripe ]; then
+  shift
+  exec python3 adapters/stripe/import_payout.py "$@"
+fi
 mode=${1:-demo}
 action=${2:-up}
 case "$mode" in demo|daily) ;; *) echo "Usage: ./ledger demo|daily [up|stop|logs|status]" >&2; exit 2;; esac

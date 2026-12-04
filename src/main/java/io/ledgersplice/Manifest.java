@@ -17,9 +17,11 @@ record Manifest(String datasetId, int schemaVersion, String ruleVersion, boolean
     record Feed(String file, Integer rawRows, Integer partsExpected, Integer partsReceived,
                 Boolean complete, Instant coverageUntil, String sha256) {}
 
+    boolean stripeSandbox() { return "stripe-sandbox-v1".equals(ruleVersion); }
+
     void validate(String delivery) {
         require(datasetId != null && IDENTIFIER.matcher(datasetId).matches() && datasetId.equals(delivery), "Invalid delivery ID");
-        require((schemaVersion == 1 || schemaVersion == 2) && "v1".equals(ruleVersion), "Unsupported schema or rule version");
+        require((schemaVersion == 1 || schemaVersion == 2) && ("v1".equals(ruleVersion) || (stripeSandbox() && synthetic)), "Unsupported schema or rule version");
         require(scope != null && scope.merchantId() != null && IDENTIFIER.matcher(scope.merchantId()).matches()
                 && scope.businessDate() != null && scope.timezone() != null && asOf != null, "Invalid scope or cutoff");
         if (schemaVersion == 2) {
