@@ -1,5 +1,7 @@
 # LedgerSplice
 
+A Java reconciliation engine for payment ledgers and settlement statements, with bounded virtual threads, PostgreSQL recovery, and reproducible JFR benchmarks.
+
 LedgerSplice 把平台账本与银行清算账单按商户、账期及固定水位对账。收到完整输入后自动生成批次，操作员可以通过中文工作台或 JSON API 查看每笔差异和计算依据。
 
 **项目实测**　Java 25、本机银行固定 200 ms 延迟、8 个批次、3 轮中位数：顺序 4.82 批/秒，四线程固定池 18.92，四个在途虚拟线程 19.05。已在 10,000 个合成交易键上核对逐笔分类、金额差和迟到标志。[负载曲线、JFR 和实验条件](docs/load-study.md)
@@ -90,3 +92,10 @@ python3 benchmarks/test_mock_bank.py
 ## Stripe Sandbox 商户结算
 
 运行 `./ledger stripe example` 和 `./ledger daily` 可用随仓库提供的两页样例核对收款、手续费与退款。用自己的测试账号时，`./ledger stripe import` 可拉取指定打款批次，`./ledger stripe sync` 可接入平台的封账队列。[沙箱接入与核对口径](docs/stripe-sandbox.md)
+
+
+## 贡献与许可
+
+本项目的原创代码及文档以 MIT 许可证发布。使用、修改和分发时请保留版权与许可声明。[MIT License](LICENSE) · [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md)
+
+随仓库分发的 Maven Wrapper 脚本沿用 Apache License 2.0。第三方运行依赖按各自许可证分发。[Wrapper 许可](licenses/maven-wrapper-LICENSE.txt) · [第三方声明](licenses/maven-wrapper-NOTICE.txt)

@@ -10,6 +10,16 @@
   <groupId>io.ledgersplice</groupId>
   <artifactId>ledger-splice</artifactId>
   <version>0.1.0</version>
+  <name>LedgerSplice</name>
+  <description>A Java reconciliation engine for payment ledgers and settlement statements, with bounded virtual threads, PostgreSQL recovery, and reproducible JFR benchmarks.</description>
+  <url>https://github.com/Mike-Animal-Counseling/ledger-splice</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/license/mit/</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
   <properties>
     <java.version>21</java.version>
   </properties>
