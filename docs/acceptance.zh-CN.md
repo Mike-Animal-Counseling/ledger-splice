@@ -21,6 +21,10 @@
 
 在仓库根目录运行 `./mvnw verify`。集成测试通过 Testcontainers 创建 PostgreSQL；测试子进程使用同一版本 Java。工作台表单、HTTP 客户端、事务及进程重启均通过正常入口测试。
 
+运行 `./ledger demo` 后打开 `demo-v1`。样例有 5 笔匹配和另外 7 种分类各 1 笔。按金额差异筛选后，T04 的毛额为 10,000，净额 9,600，手续费 300，差额为 100 个最小货币单位。在筛选页可以验证中英文切换。[逐笔预期结果](../src/test/resources/expected.csv)
+
+本机有 JDK 21+ 时，启动脚本通过 Maven Wrapper 构建，否则在 Docker 内构建。已有 JAR 时可运行 `LEDGER_BUILD_TARGET=prebuilt ./ledger demo`。Python 可单独运行 `python3 -m unittest discover -s adapters/stripe/tests` 和 `python3 benchmarks/test_mock_bank.py`。
+
 ## 复跑整批对账
 
 1. 启动 `./ledger daily`。在一个新的数据集目录运行 `python3 benchmarks/generate.py inbox/acceptance-10k --keys 10000 --seed 41`。生成器在目录内容准备好后才一次性发布；其中 expected.csv 仅用于验收比对。
@@ -32,6 +36,31 @@
 
 顺序、固定池和虚拟线程共用相同 HTTP 客户端和匹配器。每轮包含逐笔正确性检查，SQL 对照使用同库输入。10 ms 至 2 秒延迟曲线、银行限流、数据库连接池、JFR 及匹配器优化均有原始记录。[实验报告与复现命令](load-study.zh-CN.md)
 
+## 2026 年 12 月 4 日 Windows 本机验收
+
+使用 Java 25 和独立的 PostgreSQL 17。12 月 4 日的本机任务会话无法连接 Docker 引擎，因此直接启动打包后的 JAR，并加载 `demo` 和 `daily` Spring 配置。GitHub Actions 在 Java 21 和 Java 25 上运行 Testcontainers 套件。
+
+| 检查项 | 实测结果 |
+|---|---|
+| 演示 | 新会话即使请求中文仍默认显示英文。中英文切换保留金额筛选，后续页面沿用语言偏好。CSV 的 12 条结果全部匹配预期。 |
+| 文件接账 | 缺银行文件的批次显示 `WAITING`。补齐文件后，正常轮询发现该批次，CSV 的 12 条结果全部匹配预期。 |
+| 持续投递 | 每 4 秒投递 1 批，共持续 120.34 秒，投递 31 批，每批 2,000 个交易键。从首批投递到末批可见共 131.73 秒。62,000 个交易键的分类、金额差和迟到标记逐笔核对通过。失败 0 批，观察到的最大积压为 4 批。 |
+| 结果可见延迟 | 从目录原子发布到认证 API 首次查到结果，中位数 8.08 秒，p95 为 15.12 秒，最大 15.59 秒。采用默认 15 秒轮询延时和顺序对账，输入速率约为每秒 500 个交易键。 |
+| 重试和重启 | 模拟银行返回 HTTP 503 后自动重试，只生成一份结果。另一次日常模式恢复测试在拉取银行账单时终止进程，停机期间继续投递 4 批。租约 12 秒、轮询 500 毫秒时，中断批次在终止进程后 13.75 秒可查。6 批各生成一份完整的 12 条 CSV，无漏单或重复结果。 |
+| Stripe 本地样例 | 10 项 Python 适配器测试通过。样例的收款和退款均匹配，差额为零，打款净额为 7,700 美分。模拟银行的 2 项测试也通过。 |
+
+复跑时用 `benchmarks/generate.py` 预先生成 31 批，每批 2,000 个交易键，种子为 2100 到 2130。在与收件目录相同的文件系统暂存，每 4 秒原子移动一批。轮询 `GET /api/v1/runs` 记录首次可见时间，用已投递批数减去可见批数得到积压。使用 `benchmarks/check_report.py` 对比各批 CSV 导出和 `expected.csv`。以上速率对应本机和这次负载。生产容量仍需用渠道数据开展更长时间的验收。
+
+## 2026 年 12 月 6 日 Docker Compose 验收
+
+Windows Docker Desktop 上，`LEDGER_BUILD_TARGET=prebuilt ./ledger demo` 和 `LEDGER_BUILD_TARGET=prebuilt ./ledger daily` 均正常启动。演示再次通过双语切换和 12 条 CSV 核对。日常模式等到银行文件补齐后自动对账，并完成内置 Stripe 样例导入。
+
+日常模式另投递 21 批，每批 2,000 个交易键，每 4 秒一批，共持续 80.38 秒。投递第 11 批后重启应用容器，期间继续投递。API 不可用时成功投递 2 批，启动重启操作后 9.09 秒恢复查询。42,000 条导出结果均与预期一致，每批只有一份结果，失败 0 批。
+
+从首批投递到末批可见共 83.84 秒。结果可见延迟中位数为 11.11 秒，p95 为 18.33 秒，最大 22.24 秒。观察到的最大积压为 6 批。以上数据包含重启。
+
 ## Stripe Sandbox 适配验收
 
-10 项 Python 适配器测试已全部通过。运行 `python3 -m unittest discover -s adapters/stripe/tests -v` 可复核分页、净额与打款合计、独立费用、重复导入、队列限流及失败后保留原快照。Java 集成测试从 `./ledger stripe example` 的正常入口发布数据，两次扫描后仅产生一个批次，再经认证 API 导出收款和负数退款，核对差额，检查工作台的余额可用时间说明。样例使用本地响应；外部账号的端到端联调需要该账号的测试密钥、符合条件的 payout 和对应的平台账本。[接入手册](stripe-sandbox.zh-CN.md)
+运行 `python3 -m unittest discover -s adapters/stripe/tests -v` 可复核分页、净额与打款合计、独立费用、重复导入、队列限流及失败后保留原快照。Java 集成测试从 `./ledger stripe example` 的正常入口发布数据，两次扫描后仅产生一个批次，再经认证 API 导出收款和负数退款，并检查工作台的余额可用时间说明。样例使用本地响应。
+
+Stripe 官方沙箱联调待完成。本次环境未配置 `STRIPE_TEST_KEY`，也未取得可核对的、已完成对账的自动打款批次及其对应的独立平台账本。[接入手册](stripe-sandbox.zh-CN.md)

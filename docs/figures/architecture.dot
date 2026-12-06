@@ -1,34 +1,22 @@
 digraph LedgerSplice {
-  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.24, nodesep=0.38, ranksep=0.52, fontname="DejaVu Sans", fontsize=12, color="#CBD5E1", splines=polyline];
-  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#CBD5E1", fillcolor="white", fontcolor="#17283D", margin="0.18,0.10"];
-  edge [fontname="DejaVu Sans", fontsize=10, color="#718399", fontcolor="#365068", arrowsize=0.68];
-  file [label="Platform / settlement files\nSealed manifest and CSV"];
-  stripe [label="Stripe Sandbox\nPaginated payout records"];
-  adapter [label="Stripe importer\nPlatform ledger and payout validation"];
-  inbox [label="Read-only inbox\nMerchant, business date, snapshot", fillcolor="#DBEAFE", color="#7EB1E9"];
-  bank [label="Bank HTTPS gateway\nor local Mock Bank"];
-  subgraph cluster_app {
-    label="LedgerSplice  ·  Spring Boot"; style="rounded"; color="#A4B8CD";
-    intake [label="Intake + DeliveryExecutor\nPoll for deliveries and limit concurrency\nSequential / fixed pool / virtual threads", fillcolor="#E4F2FD"];
-    remote [label="BankJobs + BankClient\nLeases, timeouts, retries, rate limits"];
-    match [label="FeedReader + Matching\nValidate inputs and classify transactions", fillcolor="#E2F6F0", color="#83BCAF"];
-    store [label="RunStore\nPublish inputs and results atomically"];
-    web [label="Workbench / REST / CSV\nView results, retry or cancel bank jobs"];
-  }
-  db [label="PostgreSQL\nSnapshots, differences, job history", shape=cylinder, fillcolor="#DDF3EA", color="#72AB93"];
-  metrics [label="Prometheus / JFR\nDelivery status, resource waits, JVM events", fillcolor="#F2EBFB"];
-  {rank=same; file; adapter;}
-  {rank=same; remote; bank;}
-  {rank=same; web; db; metrics;}
-  stripe -> adapter;
-  file -> inbox; adapter -> inbox;
-  inbox -> intake;
-  intake -> match [label=" Both files "];
-  intake -> remote [label=" Remote statement "];
-  remote -> bank [dir=both, label=" HTTPS "];
-  remote -> match [label=" Complete response "];
-  match -> store; store -> db;
-  web -> db [dir=both];
-  remote -> db [style=dashed, label=" Claim / recover "];
-  intake -> metrics [style=dashed];
+  graph [rankdir=TB, bgcolor="#F8FAFC", pad=0.22, nodesep=0.44, ranksep=0.38, splines=polyline];
+  node [shape=box, style="rounded,filled", fontname="sans-serif", fontsize=18, fontcolor="#162337", color="#97AEC5", fillcolor="white", margin="0.19,0.13", penwidth=1.25];
+  edge [color="#486683", arrowsize=0.75, penwidth=1.5];
+
+  files [width=2.4, label=<<B>File delivery</B><BR/><FONT POINT-SIZE="15">Manifest and CSVs</FONT>>];
+  stripe [width=2.4, label=<<B>Stripe importer</B><BR/><FONT POINT-SIZE="15">Payout and ledger</FONT>>];
+  inbox [width=2.7, label=<<B>Read-only inbox</B><BR/><FONT POINT-SIZE="15">Sealed batches</FONT>>];
+  engine [width=2.8, fillcolor="#E3EEFF", color="#5783B5", label=<<B>LedgerSplice</B><BR/><FONT POINT-SIZE="15">Validate and reconcile</FONT>>];
+  bank [width=2.05, label=<<B>Bank gateway</B><BR/><FONT POINT-SIZE="15">Optional HTTPS</FONT>>];
+  db [width=2.8, fillcolor="#E1F2ED", color="#528879", label=<<B>PostgreSQL</B><BR/><FONT POINT-SIZE="15">Inputs, results, retries</FONT>>];
+  output [width=2.8, label=<<B>Operator access</B><BR/><FONT POINT-SIZE="15">Workbench, API, CSV</FONT>>];
+
+  { rank=same; files; stripe; }
+  { rank=same; engine; bank; }
+  files -> inbox;
+  stripe -> inbox;
+  inbox -> engine;
+  engine -> bank [dir=both, style=dashed, color="#61778F"];
+  engine -> db;
+  db -> output;
 }

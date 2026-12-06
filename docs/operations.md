@@ -4,14 +4,25 @@
 
 An instance serves one operator team and one trusted bank source. Deploy separate instances for independent teams. PostgreSQL stores the original statements and per-transaction evidence. Operators manage backups, logs, keys, and data retention.
 
+## Run the daily service
+
+From the repository root, start `./ledger daily` with Docker Compose v2, a POSIX shell, and OpenSSL. Sign in as `operator` at [the workbench](http://127.0.0.1:8091) using `OPERATOR_PASSWORD` in `.local/daily.env`. Use `./ledger daily status` to inspect services, `./ledger daily logs` to follow logs, and `./ledger daily stop` to stop while preserving the database. Demo and daily mode have separate credentials and volumes. The first build downloads Maven dependencies and Java images.
+
+Compose binds the workbench to localhost, keeps PostgreSQL on its internal network, and connects as a non-superuser. Before deploying for a team, configure TLS, operator identity, key rotation, backups, retention, and alerting for the environment.
+
 ## Intake contract
 
-File intake uses the three files described in the [README](../README.md). In HTTP mode the upstream producer delivers `platform.csv` and the sealed `manifest.json` for both feeds. The service fetches `statements/{datasetId}/bank.csv` from `BANK_BASE_URL` as a complete UTF-8 CSV. The SHA-256 and row count identify the bank snapshot. Corrections use a new dataset ID. Keep the inbox directory until processing finishes. A union of the business keys in both feeds includes bank-only transactions.
+Publish each sealed snapshot to `inbox/<datasetId>/`. The directory name must match the globally unique dataset ID. File intake expects `platform.csv`, `bank.csv`, and `manifest.json`. Write through temporary files and atomic renames, publishing the manifest last. Container UID 10001 needs traversal and read access. Use a dedicated group or ACL for real statements.
+
+The manifest declares the row counts, SHA-256 hashes, completeness, coverage cutoffs, time zone, currency precision, and rule version. An empty sealed statement still needs a CSV header and a declared row count of zero. Incomplete deliveries stay `WAITING`. Invalid deliveries show `REJECTED` and can be checked on subsequent scans. After reconciliation, you can remove the delivery directory from the inbox. PostgreSQL retains the snapshot and results. Publish a correction with a new dataset ID. [Sample input](../src/main/resources/demo-v1)
+
+In HTTP mode the producer delivers `platform.csv` and the sealed `manifest.json` for both feeds. The service fetches `statements/{datasetId}/bank.csv` from `BANK_BASE_URL` as a complete UTF-8 CSV. The SHA-256 and row count identify the bank snapshot. Keep the inbox directory until processing finishes.
 
 A bank channel needs a compatible export or gateway with validated fields, time zones, fees, settlement states, and completeness signals. The operator configures the URL and can set a bearer token in the environment. The client sends credentials only over HTTPS. Loopback HTTP without credentials is available for tests. Redirects are treated as permanent failures.
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `INBOX_PATH` | `./inbox` | Host directory mounted read-only into the service. |
 | `BANK_BASE_URL`, `BANK_TOKEN` | Empty | One bank source per deployment. An empty URL selects file intake. |
 | `LEDGER_STRATEGY` | SEQUENTIAL | SEQUENTIAL, FIXED, or VIRTUAL. Each task handles one sealed batch. |
 | `LEDGER_CONCURRENCY` | 2 | 1–8 in-flight batches per process. Validate capacity against row counts and available heap. |
@@ -50,6 +61,21 @@ The example holiday is synthetic. Count from the day after the local transaction
 - `ledger_bank_request_seconds_*` records counts and durations tagged by success or error. Correlate with HikariCP, JVM, and HTTP metrics. Set alerts against observed traffic and the channel SLA.
 - Use upstream scheduling to detect missing business dates. For `WAITING`, check coverage and both feeds. For `REJECTED`, check hashes and fields. Retry the remote job after correcting the channel. `GET /api/v1/ingestions/{id}/events?page=0` lists the latest 50 events.
 - Export finished runs in RFC 4180 CSV, optionally filtered by classification. The cursor-based export escapes spreadsheet formula prefixes in text cells and preserves numeric differences.
+
+## Workbench and API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /`, `GET /runs/{id}` | Workbench, recent deliveries, and transaction evidence |
+| `GET /api/v1/ingestions`, `GET /api/v1/runs` | Delivery and run lists, zero-based pages of 50 |
+| `GET /api/v1/runs/{id}` | Snapshot metadata and classification counts |
+| `GET /api/v1/runs/{id}/items?category=AMOUNT_MISMATCH&page=0` | Paged results with an optional classification filter |
+| `GET /api/v1/runs/{id}/report.csv` | CSV with an optional classification filter |
+| `GET /api/v1/ingestions/{id}/events` | Bank delivery attempts, cancellation, and recovery |
+| `GET /actuator/health/readiness` | Service, database, and inbox readiness |
+| `GET /actuator/metrics`, `GET /actuator/prometheus` | Authenticated JVM, HTTP, and database-pool metrics |
+
+The workbench saves the selected language. The JSON API and CSV exports use English field names and classification codes.
 
 ## Backup drill
 

@@ -4,9 +4,9 @@
 
 A reconciliation snapshot covers one merchant, one business date, and one sealed version. Spring Boot handles intake, matching, and the operator workbench in the same process. PostgreSQL stores results and the state needed to recover across process restarts.
 
-![LedgerSplice inputs, computation, persistence, and workbench](figures/architecture.svg)
+![Sealed files and Stripe payouts enter the inbox. LedgerSplice reconciles each batch, stores results in PostgreSQL, and serves the workbench, API, and CSV reports.](figures/architecture.svg)
 
-Solid arrows show business calls. Dashed arrows show job state or telemetry. A bank HTTPS gateway serves the project's CSV contract. The Stripe importer follows a file-based path and uses an independent platform ledger to reconcile payout totals. [Graphviz source](figures/architecture.dot)
+Solid arrows show the flow from input to results. The dashed connection shows the optional bank HTTPS request and response. Stripe follows the file intake path and uses an independent platform ledger to reconcile payout totals. The workbench and API run in the Spring Boot process. [Graphviz source](figures/architecture.dot)
 
 ## From seal to results
 
@@ -29,6 +29,12 @@ Solid arrows show business calls. Dashed arrows show job state or telemetry. A b
 | Database pool exhaustion | Connection acquisition fails within its timeout. A later scan retries. Readers see results only after commit. |
 
 On replay, the service compares the delivery ID and manifest hash. An identical replay reuses the results. A correction uses a new ID so both snapshots remain auditable. Cancellation and retry apply to remote statement intake. A deployment is scoped to one operator team and one trusted gateway. [Architecture decision](decisions/0001-reconciliation.md) · [Intake and operations](operations.md)
+
+## Reconciliation rules and input limits
+
+Identical events from an individual source collapse to one row. Conflicting records for the same event ID reject the delivery. The platform uses the highest version visible at the cutoff. For the union of business keys, the matcher checks for duplicates, missing platform records, status conflicts, pending or missing bank records, currency mismatches, amount differences, and matches in that order. A settled record past its due date is flagged late. The matcher uses integer minor units and arbitrary-precision differences.
+
+Each CSV is limited to 20,000 rows and 8 MiB. Calendar rules can use a channel time zone, settlement cutoff, and holidays. Sequential execution, a fixed pool, and bounded virtual threads use the same matching rules. [Settlement calendars](operations.md#settlement-calendars) · [Performance experiments](load-study.md)
 
 ## Code entry points
 

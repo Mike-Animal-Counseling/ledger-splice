@@ -4,14 +4,25 @@
 
 一个实例面向同一运营团队和一个可信银行来源。独立商户团队应按访问边界分开部署。数据库保存原始账单和逐笔证据，备份、日志、密钥和数据保留期由运营方管理。
 
+## 启动日常服务
+
+在仓库根目录运行 `./ledger daily`，需要 Docker Compose v2、POSIX shell 和 OpenSSL。打开[工作台](http://127.0.0.1:8091)，用账号 `operator` 和 `.local/daily.env` 中的 `OPERATOR_PASSWORD` 登录。用 `./ledger daily status` 查看服务，`./ledger daily logs` 查看日志，`./ledger daily stop` 停止服务并保留数据库。演示和日常模式各有一套凭据及数据卷。首次构建会下载 Maven 依赖和 Java 镜像。
+
+Compose 将工作台绑定在本机，PostgreSQL 留在内部网络，应用通过非超级用户角色连接。对团队开放前，按部署环境配置 TLS、操作员身份、密钥轮换、备份、保留周期和告警。
+
 ## 接入协议
 
-文件模式使用 README 中的三份输入。HTTP 模式由上游将 `platform.csv` 和双方封账的 `manifest.json` 投递到收件目录。服务自动从配置的 `BANK_BASE_URL` 下获取 `statements/{datasetId}/bank.csv`，响应为完整的 UTF-8 CSV。发布方写入的 SHA-256 和行数绑定银行版本；发生更正时使用新的 datasetId。投递方应保留目录至批次完成。仅有银行侧单笔交易的情况通过双方业务键的并集识别。
+将每个封账快照投递到 `inbox/<datasetId>/`。目录名须与全局唯一的批次 ID 一致。文件模式接收 `platform.csv`、`bank.csv` 和 `manifest.json`。先写临时文件再原子重命名，最后发布清单。容器 UID 10001 需要目录遍历和读取权限，真实账单用专用组或 ACL 授权。
+
+清单声明双方行数、SHA-256、完整性、覆盖截止时间、时区、金额精度和规则版本。零行封账也须提交带表头的 CSV 和零行清单。未到齐时显示 `WAITING`。校验失败时显示 `REJECTED`，之后的扫描可以重新检查。对账完成后可移出投递目录，PostgreSQL 会保留快照及结果。更正账单按新批次 ID 投递。[输入样例](../src/main/resources/demo-v1)
+
+HTTP 模式由上游投递 `platform.csv` 和双方封账的 `manifest.json`。服务从 `BANK_BASE_URL` 下获取 `statements/{datasetId}/bank.csv`，响应为完整的 UTF-8 CSV。清单的 SHA-256 和行数绑定银行版本。投递目录须保留至处理完成。
 
 真实渠道需要提供可映射到这个协议的导出或网关，并核定字段、时区、费额、清算状态和封账信号。URL 由部署方配置。可通过环境提供 Bearer token，客户端仅在 HTTPS 上发送。无凭据的本机回环 HTTP 可用于测试，跳转按终态错误处理。
 
 | 变量 | 默认值 | 含义 |
 |---|---|---|
+| `INBOX_PATH` | `./inbox` | 只读挂载到服务内的主机目录 |
 | `BANK_BASE_URL`、`BANK_TOKEN` | 空 | 每个部署对应一个银行来源；URL 为空时读文件 |
 | `LEDGER_STRATEGY` | SEQUENTIAL | SEQUENTIAL、FIXED 或 VIRTUAL；调度单位是一个封账批次 |
 | `LEDGER_CONCURRENCY` | 2 | 单实例最多同时处理 1–8 个批次；容量随批次行数与可用堆内存实测 |
@@ -50,6 +61,21 @@
 - `ledger_bank_request_seconds_*` 按 success / error 记录请求数量和耗时。结合 HikariCP、JVM 和 HTTP 指标定位瓶颈。告警阈值需结合出账 SLA 和实测流量设定。
 - 账期整批从未投递时，由上游封账排期监控发现。出现 WAITING 先核对覆盖水位和源文件，REJECTED 检查校验和与字段；修复渠道配置后通过工作台重试。审计接口 `GET /api/v1/ingestions/{id}/events?page=0` 返回最新的 50 个银行事件。
 - 完成批次可按分类导出 RFC 4180 CSV。导出使用游标分批读取，文本列对电子表格公式起始字符做了处理。金额差额保持数值。
+
+## 工作台和 API
+
+| 入口 | 用途 |
+|---|---|
+| `GET /`、`GET /runs/{id}` | 工作台、最近投递和逐笔证据 |
+| `GET /api/v1/ingestions`、`GET /api/v1/runs` | 投递与批次列表，页码从 0 开始，每页 50 条 |
+| `GET /api/v1/runs/{id}` | 快照信息和各分类总数 |
+| `GET /api/v1/runs/{id}/items?category=AMOUNT_MISMATCH&page=0` | 逐笔结果分页，可按分类筛选 |
+| `GET /api/v1/runs/{id}/report.csv` | CSV 导出，可按分类筛选 |
+| `GET /api/v1/ingestions/{id}/events` | 银行接入尝试、取消和恢复记录 |
+| `GET /actuator/health/readiness` | 服务、数据库和收件目录的就绪状态 |
+| `GET /actuator/metrics`、`GET /actuator/prometheus` | 需认证的 JVM、HTTP 与数据库连接池指标 |
+
+工作台会保存语言选择。JSON API 和 CSV 导出使用英文字段名和分类代码。
 
 ## 备份演练
 
